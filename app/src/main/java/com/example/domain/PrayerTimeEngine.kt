@@ -1,24 +1,24 @@
 package com.example.domain
 
+import com.batoulapps.adhan2.CalculationMethod as AdhanCalculationMethod
+import com.batoulapps.adhan2.CalculationParameters
+import com.batoulapps.adhan2.Coordinates
+import com.batoulapps.adhan2.HighLatitudeRule as AdhanHighLatitudeRule
+import com.batoulapps.adhan2.Madhab
+import com.batoulapps.adhan2.PrayerAdjustments
+import com.batoulapps.adhan2.PrayerTimes
+import com.batoulapps.adhan2.SunnahTimes
+import com.batoulapps.adhan2.data.DateComponents
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.abs
-import kotlin.math.acos
-import kotlin.math.asin
-import kotlin.math.atan
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.roundToLong
-import kotlin.math.sin
-import kotlin.math.tan
 
 /**
- * Pure Kotlin offline astronomical prayer time calculation engine
- * based on NOAA / Jean Meeus solar position equations with 2-pass iterative solar refinement,
- * high-latitude twilight rules (Angle-Based, One-Seventh, Middle-of-Night),
- * and Umm Al-Qura Ramadan Isha (+30m) support.
+ * Offline astronomical prayer time calculation engine powered by Batoul Apps' `adhan-kotlin`
+ * (`com.batoulapps.adhan2`) implementing Jean Meeus' Astronomical Algorithms, official regional
+ * calculation method adjustments, high-latitude twilight rules, Sunnah night intervals, and
+ * Umm Al-Qura Ramadan Isha (+30m) support.
  */
 class PrayerTimeEngine {
 
@@ -36,53 +36,40 @@ class PrayerTimeEngine {
         ramadanIshaPlus30: Boolean = true
     ): DailyPrayerSchedule {
         val baseCal = calendarAtDate(year, month1Based, day, timeZone)
-        val utcOffsetHours = timeZone.getOffset(baseCal.timeInMillis) / 3_600_000.0
-        val julianDay = toJulianDay(year, month1Based, day) - longitude / (15.0 * 24.0)
-
-        // Two-pass iterative solar refinement for sub-minute accuracy
-        val times = computeRefinedDayHours(
-            julianDay = julianDay,
-            latitude = latitude,
-            longitude = longitude,
-            utcOffsetHours = utcOffsetHours,
+        val dateComponents = DateComponents(year = year, month = month1Based, day = day)
+        val params = buildAdhanParameters(
             method = method,
             madhhab = madhhab,
+            adjustments = adjustments,
             highLatitudeRule = highLatitudeRule,
             isRamadan = ramadanIshaPlus30 && isRamadanDate(year, month1Based, day)
         )
 
-        val fajrMillis = hoursToMillis(baseCal, times.fajr, adjustments.fajr)
-        val sunriseMillis = hoursToMillis(baseCal, times.sunrise, adjustments.sunrise)
-        val dhuhrMillis = hoursToMillis(baseCal, times.dhuhr, adjustments.dhuhr)
-        val asrMillis = hoursToMillis(baseCal, times.asr, adjustments.asr)
-        val maghribMillis = hoursToMillis(baseCal, times.maghrib, adjustments.maghrib)
-        val ishaMillis = hoursToMillis(baseCal, times.isha, adjustments.isha)
-
-        // Duha window: starts 15 minutes after sunrise until 10 minutes before Dhuhr
-        val duhaStartMillis = sunriseMillis + 15L * 60_000L
-        val duhaEndMillis = dhuhrMillis - 10L * 60_000L
-
-        // Calculate tomorrow's Fajr with the exact same refined solver for Islamic night duration (Maghrib -> next Fajr)
-        val nextDayCal = (baseCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
-        val nextYear = nextDayCal.get(Calendar.YEAR)
-        val nextMonth = nextDayCal.get(Calendar.MONTH) + 1
-        val nextDay = nextDayCal.get(Calendar.DAY_OF_MONTH)
-        val nextJd = toJulianDay(nextYear, nextMonth, nextDay) - longitude / (15.0 * 24.0)
-        val nextOffsetHours = timeZone.getOffset(nextDayCal.timeInMillis) / 3_600_000.0
-        val nextTimes = computeRefinedDayHours(
-            julianDay = nextJd,
+        val adhanTimes = computeAdhanPrayerTimesSafely(
             latitude = latitude,
             longitude = longitude,
-            utcOffsetHours = nextOffsetHours,
-            method = method,
-            madhhab = madhhab,
-            highLatitudeRule = highLatitudeRule,
-            isRamadan = ramadanIshaPlus30 && isRamadanDate(nextYear, nextMonth, nextDay)
+            dateComponents = dateComponents,
+            params = params
         )
-        val nextFajrMillis = hoursToMillis(nextDayCal, nextTimes.fajr, adjustments.fajr)
+        val sunnahTimes = runCatching { SunnahTimes(adhanTimes) }.getOrNull()
 
-        val nightDurationMillis = (nextFajrMillis - maghribMillis).coerceAtLeast(3_600_000L)
-        val lastThirdMillis = nextFajrMillis - (nightDurationMillis / 3L)
+        val fajrMillis = adhanTimes.fajr.toEpochMilliseconds()
+        val sunriseMillis = adhanTimes.sunrise.toEpochMilliseconds()
+        val dhuhrMillis = adhanTimes.dhuhr.toEpochMilliseconds()
+        val asrMillis = adhanTimes.asr.toEpochMilliseconds()
+        val maghribMillis = adhanTimes.maghrib.toEpochMilliseconds()
+        val ishaMillis = adhanTimes.isha.toEpochMilliseconds()
+
+        // Duha window: begins 15 minutes after sunrise until 10 minutes before Dhuhr
+        val duhaStartMillis = sunriseMillis + 15L * 60_000L
+        val duhaEndMillis = (dhuhrMillis - 10L * 60_000L).coerceAtLeast(duhaStartMillis + 60_000L)
+
+        val lastThirdMillis = sunnahTimes?.lastThirdOfTheNight?.toEpochMilliseconds()
+            ?: run {
+                val fallbackNextFajr = fajrMillis + 86_400_000L
+                val nightMillis = (fallbackNextFajr - maghribMillis).coerceAtLeast(3_600_000L)
+                fallbackNextFajr - (nightMillis / 3L)
+            }
 
         return DailyPrayerSchedule(
             dateKey = formatDateKey(baseCal),
@@ -125,102 +112,82 @@ class PrayerTimeEngine {
         )
     }
 
-    private data class RefinedHours(
-        val fajr: Double,
-        val sunrise: Double,
-        val dhuhr: Double,
-        val asr: Double,
-        val maghrib: Double,
-        val isha: Double
-    )
-
-    private fun computeRefinedDayHours(
-        julianDay: Double,
-        latitude: Double,
-        longitude: Double,
-        utcOffsetHours: Double,
+    private fun buildAdhanParameters(
         method: CalculationMethod,
         madhhab: AsrMadhhab,
+        adjustments: PrayerMinuteAdjustments,
         highLatitudeRule: HighLatitudeRule,
         isRamadan: Boolean
-    ): RefinedHours {
-        val sunHorizonAngle = 0.833
-
-        // Initial seed day-fractions (in hours) for Pass 1
-        var fajr = 5.0
-        var sunrise = 6.0
-        var dhuhr = 12.0
-        var asr = 15.0
-        var maghrib = 18.0
-        var isha = 19.5
-
-        var fajrInvalid = false
-        var ishaInvalid = false
-
-        // 2 iterative passes: each prayer evaluates solar declination & equation of time at its own time-of-day
-        repeat(2) {
-            val dhuhrMid = computeMidDay(julianDay + dhuhr / 24.0, longitude, utcOffsetHours)
-            dhuhr = dhuhrMid
-
-            val sunriseRes = computeSunAngleHour(julianDay + sunrise / 24.0, latitude, sunHorizonAngle, dhuhrMid, isBeforeNoon = true)
-            sunrise = sunriseRes.first
-
-            val maghribRes = computeSunAngleHour(julianDay + maghrib / 24.0, latitude, sunHorizonAngle, dhuhrMid, isBeforeNoon = false)
-            maghrib = maghribRes.first
-
-            val fajrRes = computeSunAngleHour(julianDay + fajr / 24.0, latitude, method.fajrAngle, dhuhrMid, isBeforeNoon = true)
-            fajr = fajrRes.first
-            fajrInvalid = fajrRes.second
-
-            asr = computeAsrTime(julianDay + asr / 24.0, latitude, madhhab.shadowFactor, dhuhrMid)
-
-            val fixedIshaMin = method.ishaMinutesAfterMaghrib
-            if (fixedIshaMin != null) {
-                val extraRamadan = if (method == CalculationMethod.UMM_AL_QURA && isRamadan) 30 else 0
-                isha = maghrib + ((fixedIshaMin + extraRamadan) / 60.0)
-                ishaInvalid = false
-            } else {
-                val ishaAngle = method.ishaAngle ?: 17.0
-                val ishaRes = computeSunAngleHour(julianDay + isha / 24.0, latitude, ishaAngle, dhuhrMid, isBeforeNoon = false)
-                isha = ishaRes.first
-                ishaInvalid = ishaRes.second
-            }
+    ): CalculationParameters {
+        val adhanMethod = when (method) {
+            CalculationMethod.UMM_AL_QURA -> AdhanCalculationMethod.UMM_AL_QURA
+            CalculationMethod.MWL -> AdhanCalculationMethod.MUSLIM_WORLD_LEAGUE
+            CalculationMethod.EGYPTIAN -> AdhanCalculationMethod.EGYPTIAN
+            CalculationMethod.KARACHI -> AdhanCalculationMethod.KARACHI
+            CalculationMethod.ISNA -> AdhanCalculationMethod.NORTH_AMERICA
+            CalculationMethod.DUBAI -> AdhanCalculationMethod.DUBAI
+            CalculationMethod.KUWAIT -> AdhanCalculationMethod.KUWAIT
+            CalculationMethod.QATAR -> AdhanCalculationMethod.QATAR
+            CalculationMethod.TURKEY -> AdhanCalculationMethod.TURKEY
+            CalculationMethod.MOONSIGHTING_COMMITTEE -> AdhanCalculationMethod.MOON_SIGHTING_COMMITTEE
+            CalculationMethod.SINGAPORE -> AdhanCalculationMethod.SINGAPORE
         }
 
-        // Apply standard High-Latitude adjustments if twilight fails or exceeds rule bounds
-        if (highLatitudeRule != HighLatitudeRule.NONE) {
-            val nightDuration = fixHour(sunrise - maghrib)
-            val fajrPortion = nightPortion(method.fajrAngle, highLatitudeRule) * nightDuration
-            val fajrDiff = fixHour(sunrise - fajr)
-            if (fajrInvalid || fajrDiff > fajrPortion || fajr >= sunrise) {
-                fajr = sunrise - fajrPortion
-            }
-
-            if (method.ishaMinutesAfterMaghrib == null) {
-                val ishaAngle = method.ishaAngle ?: 17.0
-                val ishaPortion = nightPortion(ishaAngle, highLatitudeRule) * nightDuration
-                val ishaDiff = fixHour(isha - maghrib)
-                if (ishaInvalid || ishaDiff > ishaPortion || isha <= maghrib) {
-                    isha = maghrib + ishaPortion
-                }
-            }
+        val adhanMadhab = when (madhhab) {
+            AsrMadhhab.STANDARD -> Madhab.SHAFI
+            AsrMadhhab.HANAFI -> Madhab.HANAFI
         }
 
-        return RefinedHours(
-            fajr = fajr,
-            sunrise = sunrise,
-            dhuhr = dhuhr,
-            asr = asr,
-            maghrib = maghrib,
-            isha = isha
+        val adhanHighLat = when (highLatitudeRule) {
+            HighLatitudeRule.AUTO_ANGLE_BASED -> AdhanHighLatitudeRule.TWILIGHT_ANGLE
+            HighLatitudeRule.ONE_SEVENTH -> AdhanHighLatitudeRule.SEVENTH_OF_THE_NIGHT
+            HighLatitudeRule.MIDDLE_OF_NIGHT -> AdhanHighLatitudeRule.MIDDLE_OF_THE_NIGHT
+            HighLatitudeRule.NONE -> null
+        }
+
+        val baseParams = adhanMethod.parameters
+        val resolvedIshaInterval = if (method == CalculationMethod.UMM_AL_QURA && isRamadan) {
+            120
+        } else {
+            baseParams.ishaInterval
+        }
+
+        return baseParams.copy(
+            ishaInterval = resolvedIshaInterval,
+            madhab = adhanMadhab,
+            highLatitudeRule = adhanHighLat,
+            prayerAdjustments = PrayerAdjustments(
+                fajr = adjustments.fajr,
+                sunrise = adjustments.sunrise,
+                dhuhr = adjustments.dhuhr,
+                asr = adjustments.asr,
+                maghrib = adjustments.maghrib,
+                isha = adjustments.isha
+            )
         )
     }
 
-    private fun nightPortion(angle: Double, rule: HighLatitudeRule): Double = when (rule) {
-        HighLatitudeRule.AUTO_ANGLE_BASED -> angle / 60.0
-        HighLatitudeRule.ONE_SEVENTH -> 1.0 / 7.0
-        HighLatitudeRule.MIDDLE_OF_NIGHT -> 0.5
-        HighLatitudeRule.NONE -> 0.5
+    /**
+     * Resolves prayer times via `adhan2` and falls back smoothly to the nearest non-polar
+     * latitude (64.5°) if extreme polar circle coordinates (>65°) have no astronomical sunrise/sunset.
+     */
+    private fun computeAdhanPrayerTimesSafely(
+        latitude: Double,
+        longitude: Double,
+        dateComponents: DateComponents,
+        params: CalculationParameters
+    ): PrayerTimes {
+        val safeCoords = Coordinates(latitude.coerceIn(-89.9, 89.9), longitude.coerceIn(-180.0, 180.0))
+        return runCatching {
+            PrayerTimes(safeCoords, dateComponents, params)
+        }.getOrElse {
+            val clampedLat = latitude.coerceIn(-64.5, 64.5)
+            val fallbackCoords = Coordinates(clampedLat, longitude.coerceIn(-180.0, 180.0))
+            val fallbackParams = params.copy(
+                highLatitudeRule = params.highLatitudeRule ?: AdhanHighLatitudeRule.SEVENTH_OF_THE_NIGHT
+            )
+            PrayerTimes(fallbackCoords, dateComponents, fallbackParams)
+        }
     }
 
     fun resolveNextPrayer(
@@ -307,74 +274,6 @@ class PrayerTimeEngine {
         return hMonth == 9
     }
 
-    private fun computeMidDay(julianDayAtNoon: Double, longitude: Double, utcOffsetHours: Double): Double {
-        val (_, eqTime) = solarPosition(julianDayAtNoon)
-        return fixHour(12.0 + utcOffsetHours - (longitude / 15.0) - eqTime)
-    }
-
-    /**
-     * Returns Pair(computedHour, isTwilightUndefinedAtLatitude).
-     */
-    private fun computeSunAngleHour(
-        julianDayAtTime: Double,
-        latitude: Double,
-        angleDegrees: Double,
-        dhuhrHours: Double,
-        isBeforeNoon: Boolean
-    ): Pair<Double, Boolean> {
-        val (declination, _) = solarPosition(julianDayAtTime)
-        val latRad = Math.toRadians(latitude)
-        val declRad = Math.toRadians(declination)
-        val angleRad = Math.toRadians(angleDegrees)
-
-        val cosHourAngle = (-sin(angleRad) - sin(latRad) * sin(declRad)) /
-            (cos(latRad) * cos(declRad))
-
-        val undefined = cosHourAngle < -1.0 || cosHourAngle > 1.0 || cosHourAngle.isNaN()
-        val clamped = cosHourAngle.coerceIn(-0.9999, 0.9999)
-        val hourAngleHours = Math.toDegrees(acos(clamped)) / 15.0
-        val result = if (isBeforeNoon) dhuhrHours - hourAngleHours else dhuhrHours + hourAngleHours
-        return result to undefined
-    }
-
-    private fun computeAsrTime(
-        julianDayAtAsr: Double,
-        latitude: Double,
-        shadowFactor: Int,
-        dhuhrHours: Double
-    ): Double {
-        val (declination, _) = solarPosition(julianDayAtAsr)
-        val latRad = Math.toRadians(latitude)
-        val declRad = Math.toRadians(declination)
-        val angleRad = -atan(1.0 / (shadowFactor + tan(abs(latRad - declRad))))
-        val cosHourAngle = (-sin(angleRad) - sin(latRad) * sin(declRad)) /
-            (cos(latRad) * cos(declRad))
-        val clamped = cosHourAngle.coerceIn(-0.9999, 0.9999)
-        val hourAngleHours = Math.toDegrees(acos(clamped)) / 15.0
-        return dhuhrHours + hourAngleHours
-    }
-
-    /**
-     * Returns Pair(solarDeclinationDegrees, equationOfTimeHours) for the given Julian Date.
-     */
-    private fun solarPosition(jd: Double): Pair<Double, Double> {
-        val d = jd - 2451545.0
-        val g = fixAngle(357.529 + 0.98560028 * d)
-        val q = fixAngle(280.459 + 0.98564736 * d)
-        val l = fixAngle(q + 1.915 * sin(Math.toRadians(g)) + 0.020 * sin(Math.toRadians(2.0 * g)))
-        val e = 23.439 - 0.00000036 * d
-
-        val ra = Math.toDegrees(
-            atan2(
-                cos(Math.toRadians(e)) * sin(Math.toRadians(l)),
-                cos(Math.toRadians(l))
-            )
-        ) / 15.0
-        val eqTime = q / 15.0 - fixHour(ra)
-        val decl = Math.toDegrees(asin(sin(Math.toRadians(e)) * sin(Math.toRadians(l))))
-        return decl to eqTime
-    }
-
     private fun toJulianDay(year: Int, month: Int, day: Int): Double {
         var y = year
         var m = month
@@ -385,23 +284,6 @@ class PrayerTimeEngine {
         val a = floor(y / 100.0)
         val b = 2.0 - a + floor(a / 4.0)
         return floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + day + b - 1524.5
-    }
-
-    private fun hoursToMillis(midnightCal: Calendar, hours: Double, adjustmentMinutes: Int): Long {
-        val totalMinutes = (hours * 60.0).roundToLong() + adjustmentMinutes
-        return midnightCal.timeInMillis + totalMinutes * 60_000L
-    }
-
-    private fun fixAngle(a: Double): Double {
-        var res = a % 360.0
-        if (res < 0) res += 360.0
-        return res
-    }
-
-    private fun fixHour(h: Double): Double {
-        var res = h % 24.0
-        if (res < 0) res += 24.0
-        return res
     }
 
     /**

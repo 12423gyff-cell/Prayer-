@@ -1,0 +1,85 @@
+name: Build & Release Installable APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Test, Build & Sign Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Restore signing keystore
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run unit tests & build installable APK
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
+
+      - name: Prepare and verify APK signature
+        run: |
+          mkdir -p release-artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk release-artifacts/Rafiq-AlSalah-v1.0.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose release-artifacts/Rafiq-AlSalah-v1.0.apk
+          fi
+          ls -lh release-artifacts/Rafiq-AlSalah-v1.0.apk
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rafiq-AlSalah-APK
+          path: release-artifacts/Rafiq-AlSalah-v1.0.apk
+          retention-days: 90
+
+      - name: Publish downloadable APK to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.0-latest' }}
+          name: "رفيق الصلاة والسنن — APK قابل للتثبيت"
+          body: |
+            ### تطبيق رفيق الصلاة والسنن (إصدار أندرويد جاهز للتثبيت)
+            - محرك مواقيت فلكي دقيق مدمج (`adhan-kotlin` — Batoul Apps) يعمل 100% دون إنترنت.
+            - تسلسل تنبيهات متكامل: **إعلان وقت الصلاة ← الأذان الكامل ← الدعاء بعد الأذان**.
+            - 27 مؤذناً عالي الجودة + مكتبة كاملة للصلوات والسنن والرواتب والأدلة الصحيحة.
+
+            **طريقة التثبيت:** حمّل ملف `Rafiq-AlSalah-v1.0.apk` أدناه وافتحه على جهاز أندرويد (Android 7.0 أو أحدث).
+          files: release-artifacts/Rafiq-AlSalah-v1.0.apk
+          make_latest: true

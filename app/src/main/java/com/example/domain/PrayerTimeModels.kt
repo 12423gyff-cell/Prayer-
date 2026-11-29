@@ -47,11 +47,36 @@ enum class CalculationMethod(
         fajrAngle = 18.2,
         ishaAngle = 18.2
     ),
+    KUWAIT(
+        id = "KUWAIT",
+        labelAr = "الكويت (وزارة الأوقاف)",
+        fajrAngle = 18.0,
+        ishaAngle = 17.5
+    ),
+    QATAR(
+        id = "QATAR",
+        labelAr = "قطر (تقويم قطر)",
+        fajrAngle = 18.0,
+        ishaAngle = null,
+        ishaMinutesAfterMaghrib = 90
+    ),
     TURKEY(
         id = "TURKEY",
         labelAr = "رئاسة الشؤون الدينية (تركيا)",
         fajrAngle = 18.0,
         ishaAngle = 17.0
+    ),
+    MOONSIGHTING_COMMITTEE(
+        id = "MOONSIGHTING_COMMITTEE",
+        labelAr = "لجنة تحري الهلال (أوروبا وخطوط العرض العليا)",
+        fajrAngle = 18.0,
+        ishaAngle = 18.0
+    ),
+    SINGAPORE(
+        id = "SINGAPORE",
+        labelAr = "سنغافورة وجنوب شرق آسيا",
+        fajrAngle = 20.0,
+        ishaAngle = 18.0
     );
 
     companion object {
@@ -164,8 +189,8 @@ object BuiltInCities {
         CityLocation("amman", "عمّان", "الأردن", 31.9539, 35.9106, "Asia/Amman", CalculationMethod.MWL),
         CityLocation("damascus", "دمشق", "سوريا", 33.5138, 36.2765, "Asia/Damascus", CalculationMethod.MWL),
         CityLocation("baghdad", "بغداد", "العراق", 33.3152, 44.3661, "Asia/Baghdad", CalculationMethod.MWL),
-        CityLocation("kuwait", "الكويت", "الكويت", 29.3759, 47.9774, "Asia/Kuwait", CalculationMethod.UMM_AL_QURA),
-        CityLocation("doha", "الدوحة", "قطر", 25.2854, 51.5310, "Asia/Qatar", CalculationMethod.UMM_AL_QURA),
+        CityLocation("kuwait", "الكويت", "الكويت", 29.3759, 47.9774, "Asia/Kuwait", CalculationMethod.KUWAIT),
+        CityLocation("doha", "الدوحة", "قطر", 25.2854, 51.5310, "Asia/Qatar", CalculationMethod.QATAR),
         CityLocation("dubai", "دبي", "الإمارات", 25.2048, 55.2708, "Asia/Dubai", CalculationMethod.DUBAI),
         CityLocation("abudhabi", "أبو ظبي", "الإمارات", 24.4539, 54.3773, "Asia/Dubai", CalculationMethod.DUBAI),
         CityLocation("muscat", "مسقط", "عُمان", 23.5880, 58.3829, "Asia/Muscat", CalculationMethod.UMM_AL_QURA),
@@ -176,10 +201,10 @@ object BuiltInCities {
         CityLocation("algiers", "الجزائر", "الجزائر", 36.7538, 3.0588, "Africa/Algiers", CalculationMethod.MWL),
         CityLocation("khartoum", "الخرطوم", "السودان", 15.5007, 32.5599, "Africa/Khartoum", CalculationMethod.EGYPTIAN),
         CityLocation("istanbul", "إسطنبول", "تركيا", 41.0082, 28.9784, "Europe/Istanbul", CalculationMethod.TURKEY),
-        CityLocation("london", "لندن", "المملكة المتحدة", 51.5072, -0.1276, "Europe/London", CalculationMethod.MWL),
+        CityLocation("london", "لندن", "المملكة المتحدة", 51.5072, -0.1276, "Europe/London", CalculationMethod.MOONSIGHTING_COMMITTEE),
         CityLocation("paris", "باريس", "فرنسا", 48.8566, 2.3522, "Europe/Paris", CalculationMethod.MWL),
         CityLocation("newyork", "نيويورك", "الولايات المتحدة", 40.7128, -74.0060, "America/New_York", CalculationMethod.ISNA),
-        CityLocation("kualalumpur", "كوالالمبور", "ماليزيا", 3.1390, 101.6869, "Asia/Kuala_Lumpur", CalculationMethod.MWL),
+        CityLocation("kualalumpur", "كوالالمبور", "ماليزيا", 3.1390, 101.6869, "Asia/Kuala_Lumpur", CalculationMethod.SINGAPORE),
         CityLocation("jakarta", "جاكرتا", "إندونيسيا", -6.2088, 106.8456, "Asia/Jakarta", CalculationMethod.MWL)
     )
 

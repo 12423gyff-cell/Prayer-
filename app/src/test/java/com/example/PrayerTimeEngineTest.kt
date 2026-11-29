@@ -192,4 +192,116 @@ class PrayerTimeEngineTest {
         assertEquals("Umm Al-Qura Ramadan Isha should be +30 minutes later", 30L, diffMinutes)
         assertEquals("Maghrib-to-Isha interval in Ramadan is 120 minutes", 120L, (withRamadan.ishaMillis - withRamadan.maghribMillis) / 60_000L)
     }
+
+    private fun assertTimeWithinMinutes(
+        label: String,
+        expectedHHmm: String,
+        actualMillis: Long,
+        timeZone: TimeZone,
+        maxDiffMinutes: Int = 1
+    ) {
+        val actual = engine.formatTime(actualMillis, timeZone, true)
+        val expParts = expectedHHmm.split(":")
+        val actParts = actual.split(":")
+        val expMin = expParts[0].toInt() * 60 + expParts[1].toInt()
+        val actMin = actParts[0].toInt() * 60 + actParts[1].toInt()
+        val diff = kotlin.math.abs(actMin - expMin)
+        assertTrue(
+            "$label: expected $expectedHHmm (±${maxDiffMinutes}m) but got $actual (diff=${diff}m)",
+            diff <= maxDiffMinutes
+        )
+    }
+
+    @Test
+    fun `matches official Batoul Apps reference timings for Makkah Dubai Doha Kuwait and London`() {
+        // 1. Makkah (Umm Al-Qura, Shafi, Asia/Riyadh) — 2016-01-05 (exact 0-minute match)
+        val riyadhTz = TimeZone.getTimeZone("Asia/Riyadh")
+        val makkahWinter = engine.calculateDailySchedule(
+            2016, 1, 5, 21.427009, 39.828685, riyadhTz,
+            CalculationMethod.UMM_AL_QURA, AsrMadhhab.STANDARD, ramadanIshaPlus30 = false
+        )
+        assertTimeWithinMinutes("Makkah Fajr", "05:38", makkahWinter.fajrMillis, riyadhTz, 0)
+        assertTimeWithinMinutes("Makkah Sunrise", "07:00", makkahWinter.sunriseMillis, riyadhTz, 0)
+        assertTimeWithinMinutes("Makkah Dhuhr", "12:26", makkahWinter.dhuhrMillis, riyadhTz, 0)
+        assertTimeWithinMinutes("Makkah Asr", "15:31", makkahWinter.asrMillis, riyadhTz, 0)
+        assertTimeWithinMinutes("Makkah Maghrib", "17:52", makkahWinter.maghribMillis, riyadhTz, 0)
+        assertTimeWithinMinutes("Makkah Isha", "19:22", makkahWinter.ishaMillis, riyadhTz, 0)
+
+        // 2. Dubai (Dubai, Shafi, Asia/Dubai) — 2016-01-01 (official variance = 1m)
+        val dubaiTz = TimeZone.getTimeZone("Asia/Dubai")
+        val dubai = engine.calculateDailySchedule(
+            2016, 1, 1, 25.263056, 55.297222, dubaiTz,
+            CalculationMethod.DUBAI, AsrMadhhab.STANDARD
+        )
+        assertTimeWithinMinutes("Dubai Fajr", "05:42", dubai.fajrMillis, dubaiTz, 1)
+        assertTimeWithinMinutes("Dubai Sunrise", "07:01", dubai.sunriseMillis, dubaiTz, 1)
+        assertTimeWithinMinutes("Dubai Dhuhr", "12:25", dubai.dhuhrMillis, dubaiTz, 1)
+        assertTimeWithinMinutes("Dubai Asr", "15:24", dubai.asrMillis, dubaiTz, 1)
+        assertTimeWithinMinutes("Dubai Maghrib", "17:44", dubai.maghribMillis, dubaiTz, 1)
+        assertTimeWithinMinutes("Dubai Isha", "19:03", dubai.ishaMillis, dubaiTz, 1)
+
+        // 3. Doha (Qatar, Shafi, Asia/Riyadh) — 2016-01-01 (official variance = 1m)
+        val doha = engine.calculateDailySchedule(
+            2016, 1, 1, 25.283897, 51.52877, riyadhTz,
+            CalculationMethod.QATAR, AsrMadhhab.STANDARD
+        )
+        assertTimeWithinMinutes("Doha Fajr", "04:58", doha.fajrMillis, riyadhTz, 1)
+        assertTimeWithinMinutes("Doha Sunrise", "06:19", doha.sunriseMillis, riyadhTz, 1)
+        assertTimeWithinMinutes("Doha Dhuhr", "11:37", doha.dhuhrMillis, riyadhTz, 1)
+        assertTimeWithinMinutes("Doha Asr", "14:35", doha.asrMillis, riyadhTz, 1)
+        assertTimeWithinMinutes("Doha Maghrib", "16:55", doha.maghribMillis, riyadhTz, 1)
+        assertTimeWithinMinutes("Doha Isha", "18:25", doha.ishaMillis, riyadhTz, 1)
+
+        // 4. Kuwait (Kuwait, Shafi, Asia/Kuwait) — 2016-01-01 (official variance = 1m)
+        val kuwaitTz = TimeZone.getTimeZone("Asia/Kuwait")
+        val kuwait = engine.calculateDailySchedule(
+            2016, 1, 1, 29.370865, 47.979139, kuwaitTz,
+            CalculationMethod.KUWAIT, AsrMadhhab.STANDARD
+        )
+        assertTimeWithinMinutes("Kuwait Fajr", "05:18", kuwait.fajrMillis, kuwaitTz, 1)
+        assertTimeWithinMinutes("Kuwait Sunrise", "06:42", kuwait.sunriseMillis, kuwaitTz, 1)
+        assertTimeWithinMinutes("Kuwait Dhuhr", "11:51", kuwait.dhuhrMillis, kuwaitTz, 1)
+        assertTimeWithinMinutes("Kuwait Asr", "14:42", kuwait.asrMillis, kuwaitTz, 1)
+        assertTimeWithinMinutes("Kuwait Maghrib", "17:01", kuwait.maghribMillis, kuwaitTz, 1)
+        assertTimeWithinMinutes("Kuwait Isha", "18:23", kuwait.ishaMillis, kuwaitTz, 1)
+
+        // 5. London (Moonsighting Committee, Hanafi, Europe/London) — 2016-01-01 & 2016-07-01
+        val londonTz = TimeZone.getTimeZone("Europe/London")
+        val londonWinter = engine.calculateDailySchedule(
+            2016, 1, 1, 51.507194, -0.116711, londonTz,
+            CalculationMethod.MOONSIGHTING_COMMITTEE, AsrMadhhab.HANAFI
+        )
+        assertTimeWithinMinutes("London Winter Fajr", "06:25", londonWinter.fajrMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Winter Sunrise", "08:06", londonWinter.sunriseMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Winter Dhuhr", "12:09", londonWinter.dhuhrMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Winter Asr", "14:15", londonWinter.asrMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Winter Maghrib", "16:05", londonWinter.maghribMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Winter Isha", "17:38", londonWinter.ishaMillis, londonTz, 2)
+
+        val londonSummer = engine.calculateDailySchedule(
+            2016, 7, 1, 51.507194, -0.116711, londonTz,
+            CalculationMethod.MOONSIGHTING_COMMITTEE, AsrMadhhab.HANAFI
+        )
+        assertTimeWithinMinutes("London Summer Fajr", "02:51", londonSummer.fajrMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Summer Sunrise", "04:48", londonSummer.sunriseMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Summer Dhuhr", "13:09", londonSummer.dhuhrMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Summer Asr", "18:40", londonSummer.asrMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Summer Maghrib", "21:24", londonSummer.maghribMillis, londonTz, 2)
+        assertTimeWithinMinutes("London Summer Isha", "22:38", londonSummer.ishaMillis, londonTz, 2)
+    }
+
+    @Test
+    fun `extreme polar latitude falls back safely without crashing`() {
+        val osloTz = TimeZone.getTimeZone("Europe/Oslo")
+        // Tromso, Norway (69.65°N) during midnight sun
+        val polar = engine.calculateDailySchedule(
+            2026, 6, 21, 69.6492, 18.9553, osloTz,
+            CalculationMethod.MWL, AsrMadhhab.STANDARD
+        )
+        assertTrue(polar.fajrMillis < polar.sunriseMillis)
+        assertTrue(polar.sunriseMillis < polar.dhuhrMillis)
+        assertTrue(polar.dhuhrMillis < polar.asrMillis)
+        assertTrue(polar.asrMillis < polar.maghribMillis)
+        assertTrue(polar.maghribMillis < polar.ishaMillis)
+    }
 }
