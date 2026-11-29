@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -32,8 +32,18 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Restore signing keystore
+      - name: Clean any duplicate legacy drawable formats & restore signing keystore
         run: |
+          # Ensure no duplicate .jpg/.png resource names collide with the optimized .webp drawables
+          for webp in app/src/main/res/drawable/*.webp; do
+            if [ -f "$webp" ]; then
+              base="${webp%.webp}"
+              rm -f "${base}.jpg" "${base}.jpeg" "${base}.png"
+            fi
+          done
+          rm -f app/src/main/res/drawable/img_home_banner.jpg app/src/main/res/drawable/img_alert_bg.jpg
+
+          # Restore Android debug keystore so the APK is validly signed
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           else
@@ -78,7 +88,7 @@ jobs:
             ### تطبيق رفيق الصلاة والسنن (إصدار أندرويد جاهز للتثبيت)
             - محرك مواقيت فلكي دقيق مدمج (`adhan-kotlin` — Batoul Apps) يعمل 100% دون إنترنت.
             - تسلسل تنبيهات متكامل: **إعلان وقت الصلاة ← الأذان الكامل ← الدعاء بعد الأذان**.
-            - 27 مؤذناً عالي الجودة + مكتبة كاملة للصلوات والسنن والرواتب والأدلة الصحيحة.
+            - 25 مؤذناً عالي الجودة + مكتبة كاملة للصلوات والسنن والرواتب والأدلة الصحيحة.
 
             **طريقة التثبيت:** حمّل ملف `Rafiq-AlSalah-v1.0.apk` أدناه وافتحه على جهاز أندرويد (Android 7.0 أو أحدث).
           files: release-artifacts/Rafiq-AlSalah-v1.0.apk
