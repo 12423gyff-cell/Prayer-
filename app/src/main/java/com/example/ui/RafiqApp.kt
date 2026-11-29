@@ -1,0 +1,274 @@
+package com.example.ui
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.R
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MyListScreen
+import com.example.ui.screens.PrayerDetailScreen
+import com.example.ui.screens.PrayerLibraryScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.RafiqTheme
+import com.example.ui.theme.SoftMintCard
+import com.example.ui.theme.TealPrimary
+
+object RafiqRoutes {
+    const val HOME = "home"
+    const val MY_LIST = "my_list"
+    const val LIBRARY = "library"
+    const val SETTINGS = "settings"
+    const val PRAYER_DETAIL = "prayer_detail/{prayerId}"
+
+    fun prayerDetail(prayerId: String) = "prayer_detail/$prayerId"
+}
+
+private data class BottomNavItem(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+private val BOTTOM_NAV_ITEMS = listOf(
+    BottomNavItem(RafiqRoutes.HOME, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+    BottomNavItem(RafiqRoutes.MY_LIST, R.string.nav_my_list, Icons.AutoMirrored.Filled.FormatListBulleted, Icons.AutoMirrored.Filled.FormatListBulleted, "nav_my_list"),
+    BottomNavItem(RafiqRoutes.LIBRARY, R.string.nav_library, Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook, "nav_library"),
+    BottomNavItem(RafiqRoutes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+)
+
+@Composable
+fun RafiqApp(
+    viewModel: RafiqViewModel,
+    initialPrayerId: String? = null
+) {
+    val settings by viewModel.userSettings.collectAsStateWithLifecycle()
+    val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
+    val libraryState by viewModel.libraryUiState.collectAsStateWithLifecycle()
+    val myListState by viewModel.myListUiState.collectAsStateWithLifecycle()
+    val allPrayers by viewModel.allPrayers.collectAsStateWithLifecycle()
+    val audioManifest by viewModel.audioManifest.collectAsStateWithLifecycle()
+    val audioPlayback by viewModel.audioPlayback.collectAsStateWithLifecycle()
+    val permissionStatus by viewModel.permissionStatus.collectAsStateWithLifecycle()
+    val scheduledCount by viewModel.scheduledCount.collectAsStateWithLifecycle()
+
+    val navController = rememberNavController()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(initialPrayerId) {
+        if (!initialPrayerId.isNullOrBlank()) {
+            navController.navigate(RafiqRoutes.prayerDetail(initialPrayerId))
+        }
+    }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    val showBottomBar = currentDestination?.route in setOf(
+        RafiqRoutes.HOME, RafiqRoutes.MY_LIST, RafiqRoutes.LIBRARY, RafiqRoutes.SETTINGS
+    )
+
+    fun navigateTopLevel(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    RafiqTheme(darkTheme = settings.darkThemeEnabled) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (showBottomBar) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp,
+                        windowInsets = WindowInsets.navigationBars
+                    ) {
+                        BOTTOM_NAV_ITEMS.forEach { item ->
+                            val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(item.route) },
+                                modifier = Modifier.testTag(item.testTag),
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = stringResource(item.labelRes)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(item.labelRes),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = TealPrimary,
+                                    selectedTextColor = TealPrimary,
+                                    indicatorColor = SoftMintCard,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = RafiqRoutes.HOME,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                composable(RafiqRoutes.HOME) {
+                    HomeScreen(
+                        uiState = homeState,
+                        onToggleFardReminder = viewModel::toggleFardReminder,
+                        onToggleSunriseReminder = viewModel::setSunriseReminderEnabled,
+                        onOpenPrayerDetails = { pid ->
+                            navController.navigate(RafiqRoutes.prayerDetail(pid))
+                        },
+                        onOpenMuezzinSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) },
+                        onOpenLocationSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) }
+                    )
+                }
+
+                composable(RafiqRoutes.MY_LIST) {
+                    MyListScreen(
+                        uiState = myListState,
+                        onOpenPrayerDetails = { pid ->
+                            navController.navigate(RafiqRoutes.prayerDetail(pid))
+                        },
+                        onToggleReminder = viewModel::setReminderEnabled,
+                        onRemoveFromMyList = { pid -> viewModel.setInMyList(pid, false) },
+                        onGoToLibrary = { navigateTopLevel(RafiqRoutes.LIBRARY) }
+                    )
+                }
+
+                composable(RafiqRoutes.LIBRARY) {
+                    PrayerLibraryScreen(
+                        uiState = libraryState,
+                        onSearchQueryChange = viewModel::updateSearchQuery,
+                        onSelectCategory = viewModel::selectCategoryFilter,
+                        onToggleInMyList = viewModel::setInMyList,
+                        onOpenPrayerDetails = { pid ->
+                            navController.navigate(RafiqRoutes.prayerDetail(pid))
+                        }
+                    )
+                }
+
+                composable(RafiqRoutes.SETTINGS) {
+                    SettingsScreen(
+                        settings = settings,
+                        audioManifest = audioManifest,
+                        audioPlayback = audioPlayback,
+                        permissionStatus = permissionStatus,
+                        scheduledCount = scheduledCount,
+                        totalDatabaseRecords = allPrayers.size,
+                        onSelectCity = viewModel::selectCity,
+                        onDetectGpsLocation = viewModel::detectLocationFromDevice,
+                        onSelectCalculationMethod = viewModel::setCalculationMethod,
+                        onSelectAsrMadhhab = viewModel::setAsrMadhhab,
+                        onSaveMinuteAdjustments = viewModel::setMinuteAdjustments,
+                        onSelectHighLatitudeRule = viewModel::setHighLatitudeRule,
+                        onSetRamadanIshaPlus30 = viewModel::setRamadanIshaPlus30,
+                        onSelectMuezzin = viewModel::selectMuezzin,
+                        onSetAdhanEnabled = viewModel::setAdhanEnabled,
+                        onSetAnnouncementsEnabled = viewModel::setAnnouncementsEnabled,
+                        onSetPostAdhanDuaEnabled = viewModel::setPostAdhanDuaEnabled,
+                        onSetSunriseReminderEnabled = viewModel::setSunriseReminderEnabled,
+                        onPreviewAudio = viewModel::previewAudio,
+                        onStopAudio = viewModel::stopAudio,
+                        onImportAudio = viewModel::importAudioFromUri,
+                        onRemoveImportedAudio = viewModel::removeImportedAudio,
+                        onImportDatabaseJson = viewModel::importCustomDatabaseFromUri,
+                        onSetUse24Hour = viewModel::setUse24Hour,
+                        onSetHijriAdjustment = viewModel::setHijriAdjustment,
+                        onSetDarkTheme = viewModel::setDarkTheme,
+                        onRefreshPermissions = viewModel::refreshPermissionStatus,
+                        onRescheduleNow = viewModel::refreshPermissionsAndReschedule,
+                        onScheduleLiveTestAlarm = viewModel::scheduleLiveTestAlarm
+                    )
+                }
+
+                composable(
+                    route = RafiqRoutes.PRAYER_DETAIL,
+                    arguments = listOf(navArgument("prayerId") { type = NavType.StringType })
+                ) { entry ->
+                    val prayerId = entry.arguments?.getString("prayerId").orEmpty()
+                    val detailPrayer by viewModel.observePrayer(prayerId)
+                        .collectAsStateWithLifecycle(initialValue = null)
+
+                    PrayerDetailScreen(
+                        prayer = detailPrayer,
+                        allPrayers = allPrayers,
+                        audioManifest = audioManifest,
+                        defaultMuezzinId = settings.selectedMuezzinId,
+                        onNavigateBack = { navController.popBackStack() },
+                        onOpenRelatedPrayer = { relatedId ->
+                            navController.navigate(RafiqRoutes.prayerDetail(relatedId))
+                        },
+                        onToggleInMyList = viewModel::setInMyList,
+                        onSaveReminderConfig = viewModel::savePrayerReminderConfig
+                    )
+                }
+            }
+        }
+    }
+}

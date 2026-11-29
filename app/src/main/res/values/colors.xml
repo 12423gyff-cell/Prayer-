@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="teal_primary">#075B4F</color>
+    <color name="bg_ivory">#F7F8F3</color>
+    <color name="bg_alert_teal">#05453C</color>
+    <color name="card_tint">#E8F3EF</color>
+    <color name="gold_accent">#C99A3B</color>
+    <color name="text_primary">#1E302B</color>
+</resources>

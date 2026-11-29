@@ -1,0 +1,607 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.ui.HomeFardRow
+import com.example.ui.HomeUiState
+import com.example.ui.components.RafiqCard
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.SoftMintCard
+import com.example.ui.theme.TealPrimary
+import com.example.ui.theme.TealPrimaryDark
+
+@Composable
+fun HomeScreen(
+    uiState: HomeUiState,
+    onToggleFardReminder: (prayerId: String, enabled: Boolean) -> Unit,
+    onToggleSunriseReminder: (enabled: Boolean) -> Unit,
+    onOpenPrayerDetails: (prayerId: String) -> Unit,
+    onOpenMuezzinSettings: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 600.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 0: Serene modern Islamic prayer-time panoramic banner
+            item(key = "home_banner") {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                        .testTag("home_header_banner"),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(0.75.dp, GoldAccent.copy(alpha = 0.35f)),
+                    color = SoftMintCard
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.img_prayer_time_banner),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            // 1, 2, 3: City & Location + Hijri/Gregorian Dates + Current Live Time
+            item(key = "home_header") {
+                HomeHeaderSection(
+                    cityName = uiState.cityName,
+                    hijriDate = uiState.hijriDateText,
+                    gregorianDate = uiState.gregorianDateText,
+                    currentTime = uiState.currentTimeText,
+                    onClickCity = onOpenLocationSettings
+                )
+            }
+
+            // 4, 5, 6, 7: Next Prayer Hero Card with Real Entry Time & Live Countdown
+            item(key = "next_prayer_hero") {
+                NextPrayerHeroCard(
+                    prayerName = uiState.nextPrayerName,
+                    entryTime = uiState.nextPrayerTimeText,
+                    countdown = uiState.countdownText,
+                    isTomorrow = uiState.nextPrayerIsTomorrow,
+                    onClick = { onOpenPrayerDetails(uiState.nextPrayerId) }
+                )
+            }
+
+            // 8 & 9: Five Daily Prayer Times with Individual Notification Bell Toggles
+            item(key = "today_prayers") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.today_prayer_times),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = uiState.calculationMethodLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    RafiqCard(modifier = Modifier.fillMaxWidth()) {
+                        uiState.fardRows.forEachIndexed { index, row ->
+                            FardPrayerTimeRow(
+                                row = row,
+                                onToggleBell = { onToggleFardReminder(row.prayerId, !row.isReminderEnabled) },
+                                onOpenDetails = { onOpenPrayerDetails(row.prayerId) }
+                            )
+                            if (index < uiState.fardRows.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.6.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Optional Sunrise Alert Row + Astronomical Sunnah Windows Strip (Duha & Last Third)
+            item(key = "sunnah_windows_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RafiqCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_sunrise_card"),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.WbTwilight,
+                                    contentDescription = null,
+                                    tint = GoldAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "وقت الشروق (تنبيه اختياري)",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (uiState.sunriseReminderEnabled) {
+                                            "مفعّل • إعلان الشروق فقط دون أذان"
+                                        } else {
+                                            "متوقف • اضغط الجرس للتفعيل"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = uiState.sunriseTimeText,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = { onToggleSunriseReminder(!uiState.sunriseReminderEnabled) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("home_sunrise_toggle")
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.sunriseReminderEnabled) {
+                                            Icons.Filled.NotificationsActive
+                                        } else {
+                                            Icons.Outlined.NotificationsOff
+                                        },
+                                        contentDescription = stringResource(
+                                            if (uiState.sunriseReminderEnabled) R.string.cd_bell_enabled else R.string.cd_bell_disabled
+                                        ),
+                                        tint = if (uiState.sunriseReminderEnabled) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AstronomicalWindowChip(
+                            title = "نافذة الضحى",
+                            timeValue = uiState.duhaWindowText,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onOpenPrayerDetails("nafilah_duha") }
+                        )
+                        AstronomicalWindowChip(
+                            title = "الثلث الأخير من الليل",
+                            timeValue = uiState.lastThirdText,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onOpenPrayerDetails("nafilah_qiyam") }
+                        )
+                    }
+                }
+            }
+
+            // 10: Muezzin Selector Card
+            item(key = "muezzin_card") {
+                RafiqCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_muezzin_card")
+                        .clickable(onClick = onOpenMuezzinSettings)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = stringResource(R.string.muezzin_voice_label),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.muezzin_voice_label),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = uiState.selectedMuezzinLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(8.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeaderSection(
+    cityName: String,
+    hijriDate: String,
+    gregorianDate: String,
+    currentTime: String,
+    onClickCity: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = hijriDate,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = gregorianDate,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Surface(
+                modifier = Modifier
+                    .testTag("home_city_chip")
+                    .clickable(onClick = onClickCity),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocationOn,
+                        contentDescription = stringResource(R.string.cd_location_pin),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = cityName,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = currentTime,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("home_current_time")
+        )
+    }
+}
+
+@Composable
+private fun NextPrayerHeroCard(
+    prayerName: String,
+    entryTime: String,
+    countdown: String,
+    isTomorrow: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(TealPrimary, TealPrimaryDark)
+                )
+            )
+            .clickable(onClick = onClick)
+            .padding(18.dp)
+            .testTag("next_prayer_card")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isTomorrow) "الصلاة القادمة (غداً)" else stringResource(R.string.next_prayer_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = prayerName,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.testTag("next_prayer_name")
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.94f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.WbTwilight,
+                        contentDescription = null,
+                        tint = GoldAccent,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+
+            // Inner light strip displaying countdown and entry time (matches reference mockup)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFFF4F8F6),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.remaining_prefix),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TealPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = countdown,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp
+                            ),
+                            color = Color(0xFF1E302B),
+                            modifier = Modifier.testTag("next_prayer_countdown")
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = entryTime,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF1E302B),
+                            modifier = Modifier.testTag("next_prayer_entry_time")
+                        )
+                        Text(
+                            text = stringResource(R.string.entry_time_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF5A6E68)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FardPrayerTimeRow(
+    row: HomeFardRow,
+    onToggleBell: () -> Unit,
+    onOpenDetails: () -> Unit
+) {
+    val bgColor = if (row.isNext) SoftMintCard.copy(alpha = 0.65f) else Color.Transparent
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bgColor)
+            .clickable(onClick = onOpenDetails)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .testTag("home_fard_row_${row.key.id.lowercase()}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = row.nameAr,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = if (row.isNext) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (row.isNext) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+            if (row.isNext) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primary
+                ) {
+                    Text(
+                        text = "القادمة",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = row.formattedTime,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+                onClick = onToggleBell,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("home_bell_toggle_${row.key.id.lowercase()}")
+            ) {
+                Icon(
+                    imageVector = if (row.isReminderEnabled) {
+                        Icons.Filled.NotificationsActive
+                    } else {
+                        Icons.Outlined.NotificationsOff
+                    },
+                    contentDescription = stringResource(
+                        if (row.isReminderEnabled) R.string.cd_bell_enabled else R.string.cd_bell_disabled
+                    ),
+                    tint = if (row.isReminderEnabled) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AstronomicalWindowChip(
+    title: String,
+    timeValue: String,
+    modifier: Modifier = Modifier
+) {
+    RafiqCard(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = timeValue,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

@@ -1,0 +1,906 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.audio.AudioManifestState
+import com.example.data.local.PrayerDatabaseParser
+import com.example.data.repository.PrayerWithUserState
+import com.example.domain.ReminderRuleResolver
+import com.example.ui.components.PrayerCategoryCircleBadge
+import com.example.ui.components.RafiqCard
+import com.example.ui.components.StatusPillBadge
+import com.example.ui.components.recordTypeArabicLabel
+import com.example.ui.theme.SoftMintCard
+import com.example.ui.theme.TealPrimary
+import java.util.Locale
+
+@Composable
+fun PrayerDetailScreen(
+    prayer: PrayerWithUserState?,
+    allPrayers: List<PrayerWithUserState>,
+    audioManifest: AudioManifestState,
+    defaultMuezzinId: String,
+    onNavigateBack: () -> Unit,
+    onOpenRelatedPrayer: (String) -> Unit,
+    onToggleInMyList: (String, Boolean) -> Unit,
+    onSaveReminderConfig: (
+        prayerId: String,
+        isInMyList: Boolean,
+        isReminderEnabled: Boolean,
+        ruleType: String,
+        linkedFardKey: String,
+        offsetMinutes: Int,
+        fixedHour: Int,
+        fixedMinute: Int,
+        selectedAudioId: String
+    ) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (prayer == null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("جارٍ تحميل تفاصيل الصلاة…", style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+
+    val rec = prayer.record
+    val state = prayer.userState
+    var selectedTab by remember(rec.id) { mutableIntStateOf(0) }
+
+    // Editable reminder form state (syncs whenever DB state changes)
+    var reminderEnabled by remember(rec.id) { mutableStateOf(state.isReminderEnabled) }
+    var ruleType by remember(rec.id) { mutableStateOf(state.reminderRuleType) }
+    var offsetMinutes by remember(rec.id) { mutableIntStateOf(state.offsetMinutes) }
+    var fixedHour by remember(rec.id) { mutableIntStateOf(state.fixedHour) }
+    var fixedMinute by remember(rec.id) { mutableIntStateOf(state.fixedMinute) }
+    var selectedAudioId by remember(rec.id) { mutableStateOf(state.selectedAudioId) }
+
+    LaunchedEffect(state) {
+        reminderEnabled = state.isReminderEnabled
+        ruleType = state.reminderRuleType
+        offsetMinutes = state.offsetMinutes
+        fixedHour = state.fixedHour
+        fixedMinute = state.fixedMinute
+        selectedAudioId = state.selectedAudioId
+    }
+
+    val tabs = listOf(
+        stringResource(R.string.tab_details),
+        stringResource(R.string.tab_how_to),
+        stringResource(R.string.tab_reminder)
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 600.dp)
+        ) {
+            // Top Detail Header matching 3rd reference screen
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("detail_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = stringResource(R.string.cd_back),
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        PrayerCategoryCircleBadge(
+                            category = rec.category,
+                            prayerId = rec.id,
+                            size = 42.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = rec.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        StatusPillBadge(
+                            text = rec.rulingLabel.ifBlank { rec.categoryLabel },
+                            tone = rec.rulingStatus
+                        )
+                        if (rec.rakahs.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = rec.rakahs,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (prayer.canScheduleReminder) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (prayer.isInMyList) "في قائمتي" else "غير مضافة",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Switch(
+                                checked = prayer.isInMyList,
+                                onCheckedChange = { onToggleInMyList(rec.id, it) },
+                                modifier = Modifier.testTag("detail_mylist_switch"),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = TealPrimary
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3 Real Interactive Tabs
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.primary,
+                indicator = { tabPositions ->
+                    if (selectedTab < tabPositions.size) {
+                        TabRowDefaults.SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                            color = TealPrimary
+                        )
+                    }
+                }
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        modifier = Modifier.testTag("detail_tab_$index"),
+                        text = {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
+                                )
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Tab Body
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (selectedTab) {
+                    0 -> {
+                        item(key = "tab_details_body") {
+                            DetailsTabContent(
+                                prayer = prayer,
+                                allPrayers = allPrayers,
+                                onOpenRelatedPrayer = onOpenRelatedPrayer
+                            )
+                        }
+                    }
+                    1 -> {
+                        item(key = "tab_howto_body") {
+                            HowToTabContent(prayer = prayer)
+                        }
+                    }
+                    2 -> {
+                        item(key = "tab_reminder_body") {
+                            ReminderSettingsTabContent(
+                                prayer = prayer,
+                                audioManifest = audioManifest,
+                                defaultMuezzinId = defaultMuezzinId,
+                                reminderEnabled = reminderEnabled,
+                                onReminderEnabledChange = { reminderEnabled = it },
+                                ruleType = ruleType,
+                                onRuleTypeChange = { ruleType = it },
+                                offsetMinutes = offsetMinutes,
+                                onOffsetChange = { offsetMinutes = it },
+                                fixedHour = fixedHour,
+                                fixedMinute = fixedMinute,
+                                onFixedTimeChange = { h, m ->
+                                    fixedHour = h
+                                    fixedMinute = m
+                                },
+                                selectedAudioId = selectedAudioId,
+                                onSelectedAudioIdChange = { selectedAudioId = it },
+                                onSave = {
+                                    onSaveReminderConfig(
+                                        rec.id,
+                                        prayer.isInMyList || reminderEnabled,
+                                        reminderEnabled,
+                                        ruleType,
+                                        rec.linkedFardKey,
+                                        offsetMinutes,
+                                        fixedHour,
+                                        fixedMinute,
+                                        selectedAudioId
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailsTabContent(
+    prayer: PrayerWithUserState,
+    allPrayers: List<PrayerWithUserState>,
+    onOpenRelatedPrayer: (String) -> Unit
+) {
+    val rec = prayer.record
+    var extraExpanded by remember(rec.id) { mutableStateOf(false) }
+    val altNames = remember(rec.alternativeNamesJson) {
+        PrayerDatabaseParser.parseStringArray(rec.alternativeNamesJson)
+    }
+    val relatedIds = remember(rec.relatedIdsJson) {
+        PrayerDatabaseParser.parseStringArray(rec.relatedIdsJson)
+    }
+    val relatedPrayers = remember(relatedIds, allPrayers) {
+        val map = allPrayers.associateBy { it.record.id }
+        relatedIds.mapNotNull { map[it] }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (rec.shortSummary.isNotBlank()) {
+            DetailInfoCard(
+                icon = Icons.Filled.Info,
+                title = "نبذة عن الصلاة",
+                body = rec.shortSummary
+            )
+        }
+
+        DetailInfoCard(
+            icon = Icons.Filled.Verified,
+            title = "الحكم والتصنيف",
+            body = "${rec.rulingLabel} • ${rec.categoryLabel} (${recordTypeArabicLabel(rec.recordType)})"
+        )
+
+        if (rec.performanceTime.isNotBlank()) {
+            DetailInfoCard(
+                icon = Icons.Filled.Schedule,
+                title = "وقت الأداء",
+                body = buildString {
+                    append(rec.performanceTime)
+                    if (rec.bestTime.isNotBlank()) {
+                        append("\nالوقت الأفضل: ")
+                        append(rec.bestTime)
+                    }
+                }
+            )
+        }
+
+        if (rec.rakahs.isNotBlank()) {
+            DetailInfoCard(
+                icon = Icons.Filled.Book,
+                title = "عدد الركعات",
+                body = rec.rakahs
+            )
+        }
+
+        if (rec.evidenceSummary.isNotBlank() || rec.source.isNotBlank()) {
+            RafiqCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Verified,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "ملخص الدليل والتوثيق",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (rec.evidenceSummary.isNotBlank()) {
+                        Text(
+                            text = rec.evidenceSummary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (rec.source.isNotBlank()) {
+                        Text(
+                            text = "المصدر: ${rec.source}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (rec.reference.isNotBlank()) {
+                        Text(
+                            text = "المرجع: ${rec.reference}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (rec.grade.isNotBlank()) {
+                        Text(
+                            text = "الدرجة: ${rec.grade}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // Expandable "معلومات إضافية" section
+        RafiqCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("detail_extra_info_card")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { extraExpanded = !extraExpanded }
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.extra_info_title),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Icon(
+                    imageVector = if (extraExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            AnimatedVisibility(visible = extraExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (rec.fiqhNotes.isNotBlank()) {
+                        Text(
+                            text = "ملاحظات فقهية:\n${rec.fiqhNotes}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (rec.additionalEvidences.isNotBlank()) {
+                        Text(
+                            text = "أدلة وملاحظات إضافية:\n${rec.additionalEvidences}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (altNames.isNotEmpty()) {
+                        Text(
+                            text = "الأسماء والمرادفات البديلة: ${altNames.joinToString(" • ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (relatedPrayers.isNotEmpty()) {
+                        Text(
+                            text = "صلوات ذات صلة:",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            relatedPrayers.forEach { rel ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onOpenRelatedPrayer(rel.record.id) },
+                                    label = { Text(rel.record.name, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = SoftMintCard
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HowToTabContent(prayer: PrayerWithUserState) {
+    val rec = prayer.record
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DetailInfoCard(
+            icon = Icons.Filled.Book,
+            title = "طريقة الأداء",
+            body = rec.howToPerform.ifBlank {
+                "لم تُضف خطوات أداء مفصلة لهذا السجل في قاعدة البيانات الحالية."
+            }
+        )
+        if (rec.rakahs.isNotBlank()) {
+            DetailInfoCard(
+                icon = Icons.Filled.AccessTime,
+                title = "عدد الركعات والهيئة",
+                body = rec.rakahs
+            )
+        }
+        if (rec.fiqhNotes.isNotBlank()) {
+            DetailInfoCard(
+                icon = Icons.Filled.Info,
+                title = "تنبيهات فقهية مرتبطة بالأداء",
+                body = rec.fiqhNotes
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReminderSettingsTabContent(
+    prayer: PrayerWithUserState,
+    audioManifest: AudioManifestState,
+    defaultMuezzinId: String,
+    reminderEnabled: Boolean,
+    onReminderEnabledChange: (Boolean) -> Unit,
+    ruleType: String,
+    onRuleTypeChange: (String) -> Unit,
+    offsetMinutes: Int,
+    onOffsetChange: (Int) -> Unit,
+    fixedHour: Int,
+    fixedMinute: Int,
+    onFixedTimeChange: (Int, Int) -> Unit,
+    selectedAudioId: String,
+    onSelectedAudioIdChange: (String) -> Unit,
+    onSave: () -> Unit
+) {
+    val rec = prayer.record
+    val availableRules = remember(rec.id) { ReminderRuleResolver.availableRulesFor(rec) }
+
+    if (!prayer.canScheduleReminder) {
+        RafiqCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = SoftMintCard
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "هذا السجل غير قابل لجدولة تنبيه يومي تلقائي",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TealPrimary
+                )
+                Text(
+                    text = "نوع السجل: ${recordTypeArabicLabel(rec.recordType)}. حفاظاً على الدقة الشرعية، لا تُجدول المجموعات أو عبادات السجود أو الرخص أو المسائل المختلف فيها كصلوات يومية مستقلة.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        return
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Master Reminder Enable Switch
+        RafiqCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "تفعيل التذكير",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (reminderEnabled) "سيُجدول التنبيه تلقائياً" else "التذكير متوقف حالياً",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = reminderEnabled,
+                    onCheckedChange = { checked ->
+                        onReminderEnabledChange(checked)
+                        if (checked && ruleType == ReminderRuleResolver.RULE_MANUAL_ONLY) {
+                            availableRules.firstOrNull { it.first != ReminderRuleResolver.RULE_MANUAL_ONLY }
+                                ?.let { onRuleTypeChange(it.first) }
+                        }
+                    },
+                    modifier = Modifier.testTag("detail_reminder_switch"),
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = TealPrimary
+                    )
+                )
+            }
+        }
+
+        // Rule Type Selection
+        RafiqCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "قاعدة وقت التذكير",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                availableRules.forEach { (rId, rLabel) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onRuleTypeChange(rId) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = ruleType == rId,
+                            onClick = { onRuleTypeChange(rId) }
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = rLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                // Offset adjuster for Relative / Duha / Friday rules
+                if (ruleType == ReminderRuleResolver.RULE_RELATIVE_TO_FARD ||
+                    ruleType == ReminderRuleResolver.RULE_DUHA_WINDOW ||
+                    ruleType == ReminderRuleResolver.RULE_WEEKLY_FRIDAY
+                ) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val offsetText = when {
+                        ruleType == ReminderRuleResolver.RULE_WEEKLY_FRIDAY -> "قبل أذان الظهر بـ ${(-offsetMinutes).coerceAtLeast(15)} دقيقة"
+                        ruleType == ReminderRuleResolver.RULE_DUHA_WINDOW -> "بعد بداية الضحى بـ ${offsetMinutes.coerceAtLeast(0)} دقيقة"
+                        offsetMinutes == 0 -> "عند وقت الفريضة تماماً"
+                        offsetMinutes > 0 -> "بعد الفريضة بـ $offsetMinutes دقيقة"
+                        else -> "قبل الفريضة بـ ${-offsetMinutes} دقيقة"
+                    }
+                    Text(
+                        text = "التوقيت المضبوط: $offsetText",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TealPrimary
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val next = (offsetMinutes - 5).coerceIn(-120, 180)
+                                onOffsetChange(next)
+                            },
+                            modifier = Modifier.testTag("detail_offset_minus")
+                        ) {
+                            Text("- 5 د")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val next = (offsetMinutes + 5).coerceIn(-120, 180)
+                                onOffsetChange(next)
+                            },
+                            modifier = Modifier.testTag("detail_offset_plus")
+                        ) {
+                            Text("+ 5 د")
+                        }
+                    }
+                }
+
+                // Fixed Time adjuster
+                if (ruleType == ReminderRuleResolver.RULE_FIXED_TIME) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "الوقت المحدد: %02d:%02d".format(Locale.US, fixedHour, fixedMinute),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TealPrimary
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(onClick = { onFixedTimeChange((fixedHour + 1) % 24, fixedMinute) }) {
+                            Text("+ ساعة")
+                        }
+                        OutlinedButton(onClick = { onFixedTimeChange((fixedHour + 23) % 24, fixedMinute) }) {
+                            Text("- ساعة")
+                        }
+                        OutlinedButton(onClick = { onFixedTimeChange(fixedHour, (fixedMinute + 15) % 60) }) {
+                            Text("+ 15 د")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sound Selection (Fard & Jumuah play Announcement -> Adhan -> Dua; Sunnah strictly plays Announcement ONLY)
+        RafiqCard(modifier = Modifier.fillMaxWidth()) {
+            val supportsAdhan = prayer.isFardDaily || rec.id == "fard_jumuah"
+            var showCustomMuezzinList by remember(rec.id) { mutableStateOf(false) }
+
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "صوت التنبيه",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (supportsAdhan) {
+                    val defaultMuezzinName = audioManifest.findEffectiveMuezzin(defaultMuezzinId)?.displayName
+                        ?: "الافتراضي (صوت النظام عند غياب ملفات أذان)"
+                    val customSelectedName = if (selectedAudioId.isNotBlank()) {
+                        audioManifest.findMuezzinById(selectedAudioId)?.displayName
+                    } else null
+
+                    Text(
+                        text = "التسلسل الصوتي: إعلان الصلاة ← الأذان ← الدعاء بعد الأذان (إن كان مفعّلاً).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectedAudioIdChange("") },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selectedAudioId.isBlank(),
+                            onClick = { onSelectedAudioIdChange("") }
+                        )
+                        Text(
+                            text = "استخدام المؤذن الافتراضي: $defaultMuezzinName",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    if (customSelectedName != null) {
+                        Text(
+                            text = "المؤذن المخصص لهذه الصلاة: $customSelectedName",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TealPrimary
+                        )
+                    }
+
+                    if (audioManifest.muezzins.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { showCustomMuezzinList = !showCustomMuezzinList },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (showCustomMuezzinList) "إخفاء قائمة المؤذنين (${audioManifest.muezzins.size})"
+                                else "تخصيص مؤذن لهذه الصلاة (${audioManifest.muezzins.size} مؤذناً)"
+                            )
+                        }
+                        AnimatedVisibility(visible = showCustomMuezzinList) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                audioManifest.muezzins.forEach { m ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onSelectedAudioIdChange(m.id) },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = selectedAudioId == m.id,
+                                            onClick = { onSelectedAudioIdChange(m.id) }
+                                        )
+                                        Text(text = m.displayName, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val ann = audioManifest.findAnnouncementForPrayer(rec.id, isFard = false)
+                    Text(
+                        text = if (ann != null) {
+                            "الصوت المعتمد: «${ann.displayName}» فقط (لا يُشغّل الأذان أو الدعاء بعد الأذان مع السنن والنوافل)."
+                        } else {
+                            "السنن والنوافل تستخدم إعلانها الصوتي فقط دون الأذان أو الدعاء بعد الأذان."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Button(
+            onClick = onSave,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("detail_save_reminder_button"),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = TealPrimary,
+                contentColor = Color.White
+            )
+        ) {
+            Text(
+                text = stringResource(R.string.save_changes),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoCard(
+    icon: ImageVector,
+    title: String,
+    body: String
+) {
+    RafiqCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}

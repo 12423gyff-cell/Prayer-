@@ -1,0 +1,6 @@
+{
+  "name": "رفيق الصلاة والسنن",
+  "description": "تطبيق أندرويد يعمل دون إنترنت لمواقيت الصلاة الفلكية ومكتبة الصلوات والسنن وإدارة الأذان والتنبيهات",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

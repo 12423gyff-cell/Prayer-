@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">رفيق الصلاة والسنن</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_my_list">قائمتي</string>
+    <string name="nav_library">مكتبة الصلوات</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="next_prayer_label">الصلاة القادمة</string>
+    <string name="entry_time_label">وقت الدخول</string>
+    <string name="remaining_prefix">بعد</string>
+    <string name="today_prayer_times">مواقيت الصلاة اليوم</string>
+    <string name="muezzin_voice_label">صوت المؤذن</string>
+    <string name="muezzin_none_configured">لم تُضف ملفات أذان بعد (صوت النظام)</string>
+    <string name="search_prayers_hint">ابحث عن صلاة أو مرادف (مثل: الصبح، الضحى)…</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_fard">الفروض</string>
+    <string name="filter_sunnah_rawatib">السنن الراتبة</string>
+    <string name="filter_nawafil">النوافل</string>
+    <string name="filter_causal">ذات الأسباب</string>
+    <string name="filter_other">أقسام أخرى</string>
+    <string name="tab_details">التفاصيل</string>
+    <string name="tab_how_to">طريقة الأداء</string>
+    <string name="tab_reminder">إعدادات التذكير</string>
+    <string name="extra_info_title">معلومات إضافية</string>
+    <string name="enable_more_prayers">تفعيل المزيد من الصلوات</string>
+    <string name="from_prayer_library">من مكتبة الصلوات</string>
+    <string name="save_changes">حفظ التغييرات</string>
+    <string name="open_prayer_details">فتح تفاصيل الصلاة</string>
+    <string name="close_alert">إغلاق</string>
+    <string name="notification_channel_fard_name">تنبيهات الصلوات المفروضة</string>
+    <string name="notification_channel_fard_desc">تنبيهات دخول أوقات الصلوات الخمس والأذان</string>
+    <string name="notification_channel_sunnah_name">تذكيرات السنن والنوافل</string>
+    <string name="notification_channel_sunnah_desc">تذكيرات السنن الراتبة والضحى وقيام الليل والوتر</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_bell_enabled">التنبيه مفعّل</string>
+    <string name="cd_bell_disabled">التنبيه متوقف</string>
+    <string name="cd_audio_preview">معاينة الصوت</string>
+    <string name="cd_audio_stop">إيقاف الصوت</string>
+    <string name="cd_more_options">خيارات إضافية</string>
+    <string name="cd_location_pin">الموقع الحالي</string>
+    <string name="cd_alert_bell">جرس تنبيه الصلاة</string>
+</resources>
