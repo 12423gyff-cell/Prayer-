@@ -24,7 +24,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_IQAMAH_ID = "rafiq_iqamah_alerts"
         const val CHANNEL_SUNRISE_ISHRAQ_ID = "rafiq_sunrise_ishraq"
         const val CHANNEL_SUNNAH_ID = "rafiq_sunnah_reminders"
-        const val CHANNEL_VOICE_REMINDER_ID = "rafiq_voice_reminders_quiet"
+        const val CHANNEL_VOICE_REMINDER_ID = "rafiq_voice_reminder_banner"
         const val VOICE_REMINDER_NOTIFICATION_ID = 88_420
         const val EXTRA_PRAYER_ID = "extra_prayer_id"
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
@@ -107,14 +107,14 @@ class NotificationHelper(private val context: Context) {
 
         val voiceReminderChannel = NotificationChannel(
             CHANNEL_VOICE_REMINDER_ID,
-            "التذكير الصوتي الهادئ بالأذكار",
-            NotificationManager.IMPORTANCE_MIN
+            "شعار الأذكار والتذكير الصوتي",
+            NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "إشعار صامت وعابر أثناء تشغيل مقطع ذكر قصير ويختفي تلقائياً فور انتهائه"
+            description = "شعار علوي صامت يظهر نص الذكر أعلى الشاشة أثناء تلاوته ويختفي تلقائياً"
             enableVibration(false)
             setSound(null, null)
             setShowBadge(false)
-            lockscreenVisibility = Notification.VISIBILITY_SECRET
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
         nm.createNotificationChannel(fardChannel)
@@ -212,22 +212,58 @@ class NotificationHelper(private val context: Context) {
     }
 
     /**
-     * Minimal, silent, button-free transient notification required only while Android's
-     * mediaPlayback ForegroundService plays a short bundled voice reminder clip in the background.
-     * Automatically removed the instant the short clip ends via STOP_FOREGROUND_REMOVE.
+     * Silent, button-free, auto-dismissing top banner notification (`IMPORTANCE_HIGH` with null sound)
+     * that gracefully displays the vocalized Arabic Dhikr text at the top of the screen while the
+     * Sheikh's voice plays, then disappears automatically.
      */
-    fun buildVoiceReminderTransientNotification(clipTitle: String): Notification {
+    fun buildVoiceReminderTransientNotification(
+        clipTitle: String,
+        categoryLabel: String = "ذكر وتذكير",
+        timeoutMs: Long = 10_000L
+    ): Notification {
         ensureChannels()
+        val displayTitle = categoryLabel.ifBlank { "ذكر وتذكير" }
+        val displayBody = clipTitle.ifBlank { "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ" }
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            VOICE_REMINDER_NOTIFICATION_ID,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(context, CHANNEL_VOICE_REMINDER_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("ذكر وتذكير")
-            .setContentText(clipTitle.ifBlank { "تشغيل تذكير صوتي قصير" })
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentTitle(displayTitle)
+            .setContentText(displayBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setSilent(true)
             .setOngoing(false)
             .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setTimeoutAfter(timeoutMs.coerceIn(5_000L, 18_000L))
+            .setContentIntent(contentPendingIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
+    }
+
+    fun showVoiceReminderBanner(
+        clipTitle: String,
+        categoryLabel: String = "ذكر وتذكير",
+        timeoutMs: Long = 10_000L
+    ) {
+        val notification = buildVoiceReminderTransientNotification(
+            clipTitle = clipTitle,
+            categoryLabel = categoryLabel,
+            timeoutMs = timeoutMs
+        )
+        showBuiltNotification(VOICE_REMINDER_NOTIFICATION_ID, notification)
+    }
+
+    fun cancelVoiceReminderBanner() {
+        cancelNotification(VOICE_REMINDER_NOTIFICATION_ID)
     }
 
     fun showBuiltNotification(notificationId: Int, notification: Notification) {

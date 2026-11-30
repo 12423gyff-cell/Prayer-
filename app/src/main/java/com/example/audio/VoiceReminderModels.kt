@@ -11,6 +11,22 @@ enum class VoiceReminderCategory(val id: String, val labelAr: String) {
     }
 }
 
+enum class VoiceReminderTimeContext(val id: String, val labelAr: String) {
+    SALAWAT("salawat", "الصلاة على النبي ﷺ"),
+    ANYTIME("anytime", "ذكر ودعاء"),
+    MORNING("morning", "أذكار الصباح"),
+    DUHA("duha", "صلاة الضحى"),
+    EVENING("evening", "أذكار المساء"),
+    NIGHT_QIYAM("night_qiyam", "قيام الليل"),
+    BEDTIME("bedtime", "أذكار النوم"),
+    PRAYER_PREP("prayer_prep", "تذكير بالصلاة");
+
+    companion object {
+        fun fromId(id: String?): VoiceReminderTimeContext =
+            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: ANYTIME
+    }
+}
+
 data class VoiceReminderClip(
     val id: String,
     val titleAr: String,
@@ -19,7 +35,8 @@ data class VoiceReminderClip(
     val assetPath: String,
     val durationMs: Long,
     val fileSizeBytes: Long,
-    val verified: Boolean
+    val verified: Boolean,
+    val timeContext: VoiceReminderTimeContext = VoiceReminderTimeContext.ANYTIME
 ) {
     fun toAudioTrackEntry(): AudioTrackEntry = AudioTrackEntry(
         id = id,
@@ -53,8 +70,11 @@ enum class VoiceGuardBlockReason {
     NIGHT_QUIET_HOURS,
     PHONE_SILENT_OR_VIBRATE,
     ACTIVE_CALL,
+    MEDIA_OR_VIDEO_PLAYING,
     ADHAN_PLAYING,
     SCREEN_LOCKED_OR_OFF,
+    COOLDOWN_ACTIVE,
+    RANDOM_SKIP_FOR_GENTLENESS,
     FEATURE_DISABLED,
     NO_CLIPS_BUNDLED
 }
@@ -68,6 +88,7 @@ data class VoiceGuardEvaluation(
 
 data class VoiceReminderUiState(
     val enabled: Boolean = false,
+    val screenUnlockEnabled: Boolean = true,
     val intervalMinutes: Int = 60,
     val quietHoursEnabled: Boolean = true,
     val quietStartHour: Int = 23,

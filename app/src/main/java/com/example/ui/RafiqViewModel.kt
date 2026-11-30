@@ -370,6 +370,7 @@ class RafiqViewModel(
         }
         VoiceReminderUiState(
             enabled = settings.voiceRemindersEnabled,
+            screenUnlockEnabled = settings.voiceReminderScreenUnlockEnabled,
             intervalMinutes = settings.voiceReminderIntervalMinutes,
             quietHoursEnabled = settings.voiceReminderQuietHoursEnabled,
             quietStartHour = settings.voiceReminderQuietStartHour,
@@ -829,6 +830,16 @@ class RafiqViewModel(
         }
     }
 
+    fun setVoiceReminderScreenUnlockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setVoiceReminderScreenUnlockEnabled(enabled)
+            _messages.tryEmit(
+                if (enabled) "تم تفعيل التذكير الذكي العفوي عند فتح قفل الشاشة"
+                else "تم إيقاف التذكير عند فتح قفل الشاشة"
+            )
+        }
+    }
+
     fun setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn: Boolean) {
         viewModelScope.launch {
             settingsRepo.setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn)
@@ -855,16 +866,34 @@ class RafiqViewModel(
                 _messages.tryEmit("النظام جاهز ($guardInfo) — أرسل تسجيلاتك الصوتية ليتم دمجها وتشغيلها تلقائياً")
                 return@launch
             }
+            val now = System.currentTimeMillis()
             val settings = settingsRepo.getSettingsOnce()
-            val clip = voiceReminderRepo.pickNextClip(settings.lastPlayedVoiceClipId) ?: return@launch
-            settingsRepo.setLastPlayedVoiceClipId(clip.id)
+            val clip = voiceReminderScheduler.selectContextualClipForMoment(
+                nowMillis = now,
+                isScreenUnlock = false
+            ) ?: voiceReminderRepo.pickNextClip(settings.lastPlayedVoiceClipId) ?: return@launch
+
+            voiceReminderScheduler.recordReminderPlayed(clip.id, now)
+            val bannerTimeoutMs = (clip.durationMs.coerceIn(3_500L, 12_000L) + 3_500L)
+            container.notificationHelper.showVoiceReminderBanner(
+                clipTitle = clip.titleAr,
+                categoryLabel = clip.timeContext.labelAr,
+                timeoutMs = bannerTimeoutMs
+            )
             val played = audioManager.playVoiceReminderClip(
                 track = clip.toAudioTrackEntry(),
-                bypassSilentCheck = true
+                bypassSilentCheck = true,
+                onFinished = {
+                    viewModelScope.launch {
+                        delay(1_500L)
+                        container.notificationHelper.cancelVoiceReminderBanner()
+                    }
+                }
             )
             if (played) {
-                _messages.tryEmit("جارٍ تشغيل التذكير الصوتي: ${clip.titleAr}")
+                _messages.tryEmit("${clip.timeContext.labelAr}: ${clip.titleAr}")
             } else {
+                container.notificationHelper.cancelVoiceReminderBanner()
                 _messages.tryEmit("تعذر تشغيل التجربة حالياً (قد يكون الأذان أو مكالمة قيد التشغيل)")
             }
         }

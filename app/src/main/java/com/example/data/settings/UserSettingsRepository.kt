@@ -53,6 +53,7 @@ data class UserSettings(
     val darkThemeEnabled: Boolean = false,
     val databaseSourceLabel: String = "القاعدة المدمجة المهيكلة",
     val voiceRemindersEnabled: Boolean = false,
+    val voiceReminderScreenUnlockEnabled: Boolean = true,
     val voiceReminderIntervalMinutes: Int = 60,
     val voiceReminderQuietHoursEnabled: Boolean = true,
     val voiceReminderQuietStartHour: Int = 23,
@@ -101,6 +102,7 @@ class UserSettingsRepository(private val context: Context) {
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val DB_SOURCE_LABEL = stringPreferencesKey("db_source_label")
         val VOICE_REMINDERS_ENABLED = booleanPreferencesKey("voice_reminders_enabled")
+        val VOICE_REMINDER_SCREEN_UNLOCK_ENABLED = booleanPreferencesKey("voice_reminder_screen_unlock_enabled")
         val VOICE_REMINDER_INTERVAL_MINUTES = intPreferencesKey("voice_reminder_interval_minutes")
         val VOICE_REMINDER_QUIET_HOURS_ENABLED = booleanPreferencesKey("voice_reminder_quiet_hours_enabled")
         val VOICE_REMINDER_QUIET_START_HOUR = intPreferencesKey("voice_reminder_quiet_start_hour")
@@ -160,6 +162,7 @@ class UserSettingsRepository(private val context: Context) {
             darkThemeEnabled = prefs[Keys.DARK_THEME] ?: false,
             databaseSourceLabel = prefs[Keys.DB_SOURCE_LABEL] ?: "القاعدة المدمجة المهيكلة",
             voiceRemindersEnabled = prefs[Keys.VOICE_REMINDERS_ENABLED] ?: false,
+            voiceReminderScreenUnlockEnabled = prefs[Keys.VOICE_REMINDER_SCREEN_UNLOCK_ENABLED] ?: true,
             voiceReminderIntervalMinutes = (prefs[Keys.VOICE_REMINDER_INTERVAL_MINUTES] ?: 60).coerceIn(30, 360),
             voiceReminderQuietHoursEnabled = prefs[Keys.VOICE_REMINDER_QUIET_HOURS_ENABLED] ?: true,
             voiceReminderQuietStartHour = (prefs[Keys.VOICE_REMINDER_QUIET_START_HOUR] ?: 23).coerceIn(0, 23),
@@ -324,6 +327,10 @@ class UserSettingsRepository(private val context: Context) {
 
     suspend fun setVoiceRemindersEnabled(enabled: Boolean) {
         context.rafiqDataStore.edit { it[Keys.VOICE_REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceReminderScreenUnlockEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.VOICE_REMINDER_SCREEN_UNLOCK_ENABLED] = enabled }
     }
 
     suspend fun setVoiceReminderIntervalMinutes(minutes: Int) {

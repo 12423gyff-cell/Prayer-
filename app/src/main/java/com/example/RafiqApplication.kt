@@ -12,6 +12,7 @@ import com.example.data.settings.UserSettingsRepository
 import com.example.domain.PrayerTimeEngine
 import com.example.scheduler.NotificationHelper
 import com.example.scheduler.ReminderScheduler
+import com.example.scheduler.ScreenUnlockVoiceReminderReceiver
 import com.example.scheduler.VoiceReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,8 @@ class AppContainer(context: Context) {
         audioManager = audioManager,
         notificationHelper = notificationHelper
     )
+    val screenUnlockReceiver: ScreenUnlockVoiceReminderReceiver =
+        ScreenUnlockVoiceReminderReceiver.registerDynamically(appContext)
 }
 
 class RafiqApplication : Application() {

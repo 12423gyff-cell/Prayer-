@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Notification
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.AudioKind
@@ -13,6 +14,7 @@ import com.example.audio.VoiceReminderCatalogState
 import com.example.audio.VoiceReminderCategory
 import com.example.audio.VoiceReminderClip
 import com.example.audio.VoiceReminderRepository
+import com.example.audio.VoiceReminderTimeContext
 import com.example.data.settings.UserSettingsRepository
 import com.example.domain.AsrMadhhab
 import com.example.domain.BuiltInCities
@@ -48,6 +50,151 @@ class VoiceReminderSystemTest {
     }.timeInMillis
 
     @Test
+    fun `all 27 bundled sheikh dhikr clips exist in assets and pass verification`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = VoiceReminderRepository(context)
+        val catalog = repo.refresh()
+
+        assertEquals("Expected all 27 Sheikh Dhikr clips in manifest", 27, catalog.clips.size)
+        assertEquals("Expected all 27 Sheikh Dhikr clips to be verified", 27, catalog.verifiedClips.size)
+
+        val contexts = catalog.verifiedClips.map { it.timeContext }.toSet()
+        assertTrue(contexts.contains(VoiceReminderTimeContext.SALAWAT))
+        assertTrue(contexts.contains(VoiceReminderTimeContext.MORNING))
+        assertTrue(contexts.contains(VoiceReminderTimeContext.DUHA))
+        assertTrue(contexts.contains(VoiceReminderTimeContext.EVENING))
+        assertTrue(contexts.contains(VoiceReminderTimeContext.NIGHT_QIYAM))
+        assertTrue(contexts.contains(VoiceReminderTimeContext.BEDTIME))
+        assertTrue(contexts.contains(VoiceReminderTimeContext.PRAYER_PREP))
+        assertTrue(contexts.contains(VoiceReminderTimeContext.ANYTIME))
+
+        for (clip in catalog.verifiedClips) {
+            assertTrue("Clip ${clip.id} must have positive duration", clip.durationMs in 2000L..15000L)
+            assertTrue("Clip ${clip.id} must have non-zero size", clip.fileSizeBytes > 10_000L)
+            assertTrue("Clip ${clip.id} must have Arabic title", clip.titleAr.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `time context window strictly separates morning, duha, evening, and night adhkar`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = VoiceReminderRepository(context)
+        val catalog = repo.refresh()
+        val base = middayMillis()
+        val today = engine.calculateForMillis(
+            epochMillis = base,
+            latitude = makkah.latitude,
+            longitude = makkah.longitude,
+            timeZone = tz,
+            method = CalculationMethod.UMM_AL_QURA,
+            madhhab = AsrMadhhab.STANDARD
+        )
+
+        // 1. Morning window (Fajr + 40m): allows MORNING, forbids EVENING and BEDTIME
+        val morningTime = today.fajrMillis + 40 * 60_000L
+        val (morningPref, morningAllowed) = VoiceReminderPolicy.resolveTimeContextWindow(
+            epochMillis = morningTime,
+            todaySchedule = today,
+            timeZone = tz,
+            isScreenUnlock = false
+        )
+        assertTrue(morningPref.contains(VoiceReminderTimeContext.MORNING))
+        assertTrue(morningAllowed.contains(VoiceReminderTimeContext.MORNING))
+        assertFalse(morningAllowed.contains(VoiceReminderTimeContext.EVENING))
+        assertFalse(morningAllowed.contains(VoiceReminderTimeContext.BEDTIME))
+
+        val pickedMorning = repo.pickContextualClip(
+            lastPlayedClipId = "",
+            preferredContexts = morningPref,
+            allowedContexts = morningAllowed,
+            catalog = catalog
+        )
+        assertNotNull(pickedMorning)
+        assertEquals(VoiceReminderTimeContext.MORNING, pickedMorning!!.timeContext)
+
+        // 2. Evening window (Asr + 45m): allows EVENING, forbids MORNING and DUHA
+        val eveningTime = today.asrMillis + 45 * 60_000L
+        val (eveningPref, eveningAllowed) = VoiceReminderPolicy.resolveTimeContextWindow(
+            epochMillis = eveningTime,
+            todaySchedule = today,
+            timeZone = tz,
+            isScreenUnlock = false
+        )
+        assertTrue(eveningPref.contains(VoiceReminderTimeContext.EVENING))
+        assertFalse(eveningAllowed.contains(VoiceReminderTimeContext.MORNING))
+        assertFalse(eveningAllowed.contains(VoiceReminderTimeContext.DUHA))
+
+        val pickedEvening = repo.pickContextualClip(
+            lastPlayedClipId = "",
+            preferredContexts = eveningPref,
+            allowedContexts = eveningAllowed,
+            catalog = catalog
+        )
+        assertNotNull(pickedEvening)
+        assertEquals(VoiceReminderTimeContext.EVENING, pickedEvening!!.timeContext)
+
+        // 3. Screen unlock at midday prioritizes Salawat upon the Prophet ﷺ
+        val middaySafe = today.dhuhrMillis + 60 * 60_000L
+        val (unlockPref, unlockAllowed) = VoiceReminderPolicy.resolveTimeContextWindow(
+            epochMillis = middaySafe,
+            todaySchedule = today,
+            timeZone = tz,
+            isScreenUnlock = true
+        )
+        assertTrue(unlockPref.contains(VoiceReminderTimeContext.SALAWAT))
+        val pickedUnlock = repo.pickContextualClip(
+            lastPlayedClipId = "",
+            preferredContexts = unlockPref,
+            allowedContexts = unlockAllowed,
+            catalog = catalog
+        )
+        assertNotNull(pickedUnlock)
+        assertEquals(VoiceReminderTimeContext.SALAWAT, pickedUnlock!!.timeContext)
+    }
+
+    @Test
+    fun `screen unlock cooldown enforces 45 to 90 min gap and intentional random skip`() {
+        val now = middayMillis()
+        val cooldown45m = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(0)
+        val cooldown90m = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(100)
+        assertEquals(45 * 60_000L, cooldown45m)
+        assertEquals(90 * 60_000L, cooldown90m)
+
+        // 1. Inside 45m cooldown -> strictly blocked with COOLDOWN_ACTIVE
+        val blockedByCooldown = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
+            nowMillis = now + 20 * 60_000L,
+            lastReminderPlayedAtMillis = now,
+            nextEligibleUnlockMillis = now + 60 * 60_000L,
+            dailyPlayedCount = 1,
+            randomRoll0To99 = 10
+        )
+        assertFalse(blockedByCooldown.allowed)
+        assertEquals(VoiceGuardBlockReason.COOLDOWN_ACTIVE, blockedByCooldown.reason)
+
+        // 2. Past cooldown, but random roll >= 55 -> gently skipped with 15m snooze
+        val gentlySkipped = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
+            nowMillis = now + 65 * 60_000L,
+            lastReminderPlayedAtMillis = now,
+            nextEligibleUnlockMillis = now + 60 * 60_000L,
+            dailyPlayedCount = 1,
+            randomRoll0To99 = 80
+        )
+        assertFalse(gentlySkipped.allowed)
+        assertEquals(VoiceGuardBlockReason.RANDOM_SKIP_FOR_GENTLENESS, gentlySkipped.reason)
+
+        // 3. Past cooldown and random roll < 55 -> ALLOWED
+        val allowed = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
+            nowMillis = now + 65 * 60_000L,
+            lastReminderPlayedAtMillis = now,
+            nextEligibleUnlockMillis = now + 60 * 60_000L,
+            dailyPlayedCount = 1,
+            randomRoll0To99 = 25
+        )
+        assertTrue(allowed.allowed)
+        assertEquals(VoiceGuardBlockReason.ALLOWED, allowed.reason)
+    }
+
+    @Test
     fun `prayer guard strictly blocks minus 5 min to plus 30 min around all five fard prayers`() {
         val base = middayMillis()
         val today = engine.calculateForMillis(
@@ -68,7 +215,6 @@ class VoiceReminderSystemTest {
         )
 
         for ((key, fardMs) in today.fiveFardEntries()) {
-            // 6 minutes BEFORE Adhan -> ALLOWED (outside -5m guard)
             val beforeSafe = VoiceReminderPolicy.evaluateTimeGuard(
                 epochMillis = fardMs - 6 * 60_000L,
                 todaySchedule = today,
@@ -80,7 +226,6 @@ class VoiceReminderSystemTest {
             )
             assertTrue("Expected safe 6m before ${key.arabicName}", beforeSafe.allowed)
 
-            // -5m, 0m, +15m, +30m -> STRICTLY BLOCKED
             for (offsetMin in listOf(-5, 0, 15, 30)) {
                 val blocked = VoiceReminderPolicy.evaluateTimeGuard(
                     epochMillis = fardMs + offsetMin * 60_000L,
@@ -96,7 +241,6 @@ class VoiceReminderSystemTest {
                 assertEquals(key.arabicName, blocked.blockingPrayerNameAr)
             }
 
-            // 31 minutes AFTER Adhan -> ALLOWED
             val afterSafe = VoiceReminderPolicy.evaluateTimeGuard(
                 epochMillis = fardMs + 31 * 60_000L,
                 todaySchedule = today,
@@ -130,7 +274,6 @@ class VoiceReminderSystemTest {
             madhhab = AsrMadhhab.STANDARD
         )
 
-        // Start 50 minutes before Dhuhr with 60-minute interval -> raw candidate lands at Dhuhr + 10m (DURING PRAYER!)
         val now = today.dhuhrMillis - 50 * 60_000L
         val nextSafe = VoiceReminderPolicy.computeNextSafeTriggerMillis(
             nowMillis = now,
@@ -143,7 +286,6 @@ class VoiceReminderSystemTest {
             quietEndHour = 5
         )
 
-        // Must be shifted to Dhuhr + 31 minutes (strictly outside the +30m guard)
         assertTrue(
             "Next safe trigger must be after Dhuhr + 30m guard",
             nextSafe >= today.dhuhrMillis + 31 * 60_000L
@@ -184,7 +326,6 @@ class VoiceReminderSystemTest {
             madhhab = AsrMadhhab.STANDARD
         )
 
-        // Raw candidate at 23:30 is inside 23:00 -> 05:00 quiet hours
         val nextSafe = VoiceReminderPolicy.computeNextSafeTriggerMillis(
             nowMillis = lateNight,
             intervalMinutes = 60,
@@ -233,15 +374,17 @@ class VoiceReminderSystemTest {
     }
 
     @Test
-    fun `audio manager blocks voice reminder during adhan, silent mode, or active call`() {
+    fun `audio manager blocks voice reminder during adhan, silent mode, active call, or external video`() {
         var silent = false
         var inCall = false
+        var videoPlaying = false
         var playedCount = 0
         var activeComplete: (() -> Unit)? = null
 
         val fakeBackend = object : AudioPlaybackBackend {
             override fun isDeviceSilentOrDnd(): Boolean = silent
             override fun isDeviceInActiveCall(): Boolean = inCall
+            override fun isExternalMediaOrVideoActive(): Boolean = videoPlaying
             override fun requestFocus(useAlarmStream: Boolean, onFocusLost: () -> Unit): Boolean = true
             override fun abandonFocus() {}
             override fun playTrack(
@@ -273,8 +416,14 @@ class VoiceReminderSystemTest {
         assertFalse(manager.playVoiceReminderClip(voiceTrack, bypassSilentCheck = true))
         assertEquals(0, playedCount)
 
-        // 3. Active Adhan STRICTLY blocks voice reminder from interrupting
+        // 3. External video/music playback blocks automatic voice reminder
         inCall = false
+        videoPlaying = true
+        assertFalse(manager.playVoiceReminderClip(voiceTrack, bypassSilentCheck = false))
+        assertEquals(0, playedCount)
+        videoPlaying = false
+
+        // 4. Active Adhan STRICTLY blocks voice reminder from interrupting
         assertTrue(
             manager.playPrayerAlertSequence(
                 isFard = true,
@@ -289,7 +438,7 @@ class VoiceReminderSystemTest {
         assertFalse(manager.playVoiceReminderClip(voiceTrack, bypassSilentCheck = true))
         assertEquals(1, playedCount) // only Adhan played
 
-        // 4. Once Adhan completes, voice reminder plays cleanly
+        // 5. Once Adhan completes, voice reminder plays cleanly
         activeComplete?.invoke()
         assertEquals(AudioPlaybackPhase.IDLE, manager.playbackState.value.phase)
         assertTrue(manager.playVoiceReminderClip(voiceTrack, bypassSilentCheck = false))
@@ -298,7 +447,25 @@ class VoiceReminderSystemTest {
     }
 
     @Test
-    fun `settings persistence and scheduler roundtrip work end to end`() = runBlocking {
+    fun `top banner notification displays vocalized arabic dhikr text silently and auto timeouts`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val notifHelper = NotificationHelper(context)
+        val dhikrText = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ"
+        val notification = notifHelper.buildVoiceReminderTransientNotification(
+            clipTitle = dhikrText,
+            categoryLabel = "الصلاة على النبي ﷺ",
+            timeoutMs = 9_500L
+        )
+        assertEquals(NotificationHelper.CHANNEL_VOICE_REMINDER_ID, notification.channelId)
+        assertEquals(9_500L, notification.timeoutAfter)
+        val title = notification.extras.getString(Notification.EXTRA_TITLE)
+        val text = notification.extras.getString(Notification.EXTRA_TEXT)
+        assertEquals("الصلاة على النبي ﷺ", title)
+        assertEquals(dhikrText, text)
+    }
+
+    @Test
+    fun `settings persistence and scheduler roundtrip including screen unlock readiness work end to end`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settingsRepo = UserSettingsRepository(context)
         val voiceRepo = VoiceReminderRepository(context)
@@ -318,8 +485,10 @@ class VoiceReminderSystemTest {
             audioManager = PrayerAudioManager(fakeBackend),
             notificationHelper = notifHelper
         )
+        scheduler.resetCooldownStateForTest()
 
         settingsRepo.setVoiceRemindersEnabled(true)
+        settingsRepo.setVoiceReminderScreenUnlockEnabled(true)
         settingsRepo.setVoiceReminderIntervalMinutes(120)
         settingsRepo.setVoiceReminderQuietHoursEnabled(true)
         settingsRepo.setVoiceReminderQuietHours(22, 6)
@@ -327,11 +496,30 @@ class VoiceReminderSystemTest {
 
         val saved = settingsRepo.getSettingsOnce()
         assertTrue(saved.voiceRemindersEnabled)
+        assertTrue(saved.voiceReminderScreenUnlockEnabled)
         assertEquals(120, saved.voiceReminderIntervalMinutes)
         assertTrue(saved.voiceReminderQuietHoursEnabled)
         assertEquals(22, saved.voiceReminderQuietStartHour)
         assertEquals(6, saved.voiceReminderQuietEndHour)
         assertTrue(saved.voiceReminderOnlyWhenScreenOn)
+
+        val safeTime = middayMillis() - 90 * 60_000L // 10:30 AM (well outside Fajr and Dhuhr guards)
+        val unlockReady = scheduler.evaluateScreenUnlockReadiness(
+            nowMillis = safeTime,
+            randomRoll0To99 = 10,
+            screenInteractiveOverride = true
+        )
+        assertTrue("First screen unlock in safe window must be allowed", unlockReady.allowed)
+
+        // Record playback -> immediately enforces 45-90m cooldown on subsequent unlock
+        scheduler.recordReminderPlayed("dhikr_01", nowMillis = safeTime, randomCooldownUnit0To100 = 50)
+        val blockedRightAfter = scheduler.evaluateScreenUnlockReadiness(
+            nowMillis = safeTime + 10 * 60_000L,
+            randomRoll0To99 = 10,
+            screenInteractiveOverride = true
+        )
+        assertFalse("Unlock 10m later must be blocked by 45-90m cooldown", blockedRightAfter.allowed)
+        assertEquals(VoiceGuardBlockReason.COOLDOWN_ACTIVE, blockedRightAfter.reason)
 
         val scheduledAt = scheduler.reschedule(nowMillis = middayMillis())
         assertTrue("Enabled scheduler must produce a future safe trigger", scheduledAt > middayMillis())

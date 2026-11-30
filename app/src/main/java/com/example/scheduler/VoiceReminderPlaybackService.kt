@@ -9,19 +9,20 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.example.AppContainer
 import com.example.RafiqApplication
-import com.example.domain.VoiceReminderPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Lightweight Play-compliant ForegroundService (`mediaPlayback`) for playing short bundled
  * voice reminder clips seamlessly without opening any full-screen UI or showing stop buttons.
- * Uses an ultra-quiet transient notification (`IMPORTANCE_MIN`, silent) that is immediately
- * removed (`STOP_FOREGROUND_REMOVE`) the moment the short clip finishes.
+ * Displays a silent auto-dismissing top banner notification with the vocalized Arabic Dhikr text
+ * while the Sheikh's voice plays, then automatically removes it when playback completes.
  */
 class VoiceReminderPlaybackService : Service() {
 
@@ -43,10 +44,14 @@ class VoiceReminderPlaybackService : Service() {
         }
 
         val isManualTest = intent.getBooleanExtra(EXTRA_IS_MANUAL_TEST, false)
+        val isScreenUnlock = intent.getBooleanExtra(EXTRA_IS_SCREEN_UNLOCK, false)
 
-        // Immediately promote to foreground within Android's 5-second FGS window using an ultra-quiet notification
-        val transientNotification = container.notificationHelper
-            .buildVoiceReminderTransientNotification("تذكير صوتي هادئ")
+        // Immediately promote to foreground within Android's 5-second FGS window
+        val initialNotification = container.notificationHelper
+            .buildVoiceReminderTransientNotification(
+                clipTitle = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
+                categoryLabel = "ذكر وتذكير"
+            )
         try {
             val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
@@ -56,7 +61,7 @@ class VoiceReminderPlaybackService : Service() {
             ServiceCompat.startForeground(
                 this,
                 NotificationHelper.VOICE_REMINDER_NOTIFICATION_ID,
-                transientNotification,
+                initialNotification,
                 fgsType
             )
         } catch (_: Exception) {
@@ -68,7 +73,8 @@ class VoiceReminderPlaybackService : Service() {
         serviceScope.launch {
             val started = executeVoiceReminderPlayback(
                 container = container,
-                isManualTest = isManualTest
+                isManualTest = isManualTest,
+                isScreenUnlock = isScreenUnlock
             )
             if (!started) {
                 stopServiceCleanly()
@@ -79,48 +85,23 @@ class VoiceReminderPlaybackService : Service() {
     }
 
     internal suspend fun executeVoiceReminderPlayback(
-        container: com.example.AppContainer,
+        container: AppContainer,
         isManualTest: Boolean,
+        isScreenUnlock: Boolean = false,
         nowMillis: Long = System.currentTimeMillis()
     ): Boolean {
-        val readiness = container.voiceReminderScheduler.evaluatePlaybackReadiness(
+        return runVoiceReminderPipeline(
+            container = container,
+            isManualTest = isManualTest,
+            isScreenUnlock = isScreenUnlock,
             nowMillis = nowMillis,
-            isManualTest = isManualTest
-        )
-        if (!readiness.allowed) {
-            if (!isManualTest) {
-                container.voiceReminderScheduler.reschedule(nowMillis)
-            }
-            return false
-        }
-
-        val settings = container.settingsRepository.getSettingsOnce()
-        val triple = container.voiceReminderScheduler.computeScheduleTriple(settings, nowMillis)
-        val preferPrayerPrep = VoiceReminderPolicy.isApproachingPrayerForPrepClip(
-            epochMillis = nowMillis,
-            todaySchedule = triple.today,
-            tomorrowSchedule = triple.tomorrow
-        )
-
-        val clip = container.voiceReminderRepository.pickNextClip(
-            lastPlayedClipId = settings.lastPlayedVoiceClipId,
-            preferPrayerPrep = preferPrayerPrep
-        ) ?: return false
-
-        container.settingsRepository.setLastPlayedVoiceClipId(clip.id)
-
-        val started = container.audioManager.playVoiceReminderClip(
-            track = clip.toAudioTrackEntry(),
-            bypassSilentCheck = isManualTest,
-            onFinished = {
-                stopServiceCleanly()
+            onClipFinished = {
+                serviceScope.launch {
+                    delay(1_200L)
+                    stopServiceCleanly()
+                }
             }
         )
-
-        if (!isManualTest) {
-            container.voiceReminderScheduler.reschedule(nowMillis + 5_000L)
-        }
-        return started
     }
 
     private fun acquireShortWakeLock() {
@@ -128,8 +109,7 @@ class VoiceReminderPlaybackService : Service() {
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rafiq:voice_reminder_wakelock").apply {
             setReferenceCounted(false)
-            // Bounded 90-second cap for short voice reminder clips
-            acquire(90_000L)
+            acquire(30_000L)
         }
     }
 
@@ -147,6 +127,9 @@ class VoiceReminderPlaybackService : Service() {
         runCatching {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         }
+        runCatching {
+            (applicationContext as? RafiqApplication)?.container?.notificationHelper?.cancelVoiceReminderBanner()
+        }
         stopSelf()
     }
 
@@ -159,14 +142,101 @@ class VoiceReminderPlaybackService : Service() {
     companion object {
         const val ACTION_PLAY_VOICE_REMINDER = "com.example.ACTION_PLAY_VOICE_REMINDER"
         const val EXTRA_IS_MANUAL_TEST = "extra_is_manual_test"
+        const val EXTRA_IS_SCREEN_UNLOCK = "extra_is_screen_unlock"
 
-        fun startVoiceReminder(context: Context, isManualTest: Boolean = false) {
+        private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /**
+         * Shared, freeze-proof execution pipeline used by both the ForegroundService and
+         * the direct in-process fallback (if Android 14-16 restricts background FGS promotion).
+         */
+        internal suspend fun runVoiceReminderPipeline(
+            container: AppContainer,
+            isManualTest: Boolean,
+            isScreenUnlock: Boolean = false,
+            nowMillis: Long = System.currentTimeMillis(),
+            onClipFinished: () -> Unit = {}
+        ): Boolean {
+            val readiness = container.voiceReminderScheduler.evaluatePlaybackReadiness(
+                nowMillis = nowMillis,
+                isManualTest = isManualTest,
+                screenInteractiveOverride = if (isScreenUnlock) true else null
+            )
+            if (!readiness.allowed) {
+                if (!isManualTest) {
+                    container.voiceReminderScheduler.reschedule(nowMillis)
+                }
+                return false
+            }
+
+            val clip = container.voiceReminderScheduler.selectContextualClipForMoment(
+                nowMillis = nowMillis,
+                isScreenUnlock = isScreenUnlock
+            ) ?: return false
+
+            container.voiceReminderScheduler.recordReminderPlayed(
+                clipId = clip.id,
+                nowMillis = nowMillis
+            )
+
+            // Show the silent auto-dismissing top heads-up banner with the vocalized Dhikr text
+            val bannerTimeoutMs = (clip.durationMs.coerceIn(3_500L, 12_000L) + 3_500L)
+            container.notificationHelper.showVoiceReminderBanner(
+                clipTitle = clip.titleAr,
+                categoryLabel = clip.timeContext.labelAr,
+                timeoutMs = bannerTimeoutMs
+            )
+
+            val started = container.audioManager.playVoiceReminderClip(
+                track = clip.toAudioTrackEntry(),
+                bypassSilentCheck = isManualTest,
+                onFinished = {
+                    onClipFinished()
+                }
+            )
+
+            if (!started) {
+                container.notificationHelper.cancelVoiceReminderBanner()
+            }
+
+            if (!isManualTest) {
+                container.voiceReminderScheduler.reschedule(nowMillis + 5_000L)
+            }
+            return started
+        }
+
+        fun startVoiceReminder(
+            context: Context,
+            isManualTest: Boolean = false,
+            isScreenUnlock: Boolean = false
+        ) {
             val intent = Intent(context, VoiceReminderPlaybackService::class.java).apply {
                 action = ACTION_PLAY_VOICE_REMINDER
                 putExtra(EXTRA_IS_MANUAL_TEST, isManualTest)
+                putExtra(EXTRA_IS_SCREEN_UNLOCK, isScreenUnlock)
             }
-            runCatching {
+            val fgsStarted = runCatching {
                 ContextCompat.startForegroundService(context, intent)
+                true
+            }.getOrDefault(false)
+
+            if (!fgsStarted) {
+                // Resilient non-blocking in-process fallback so screen-unlock Dhikr never fails or crashes
+                val app = context.applicationContext as? RafiqApplication ?: return
+                val container = app.container
+                fallbackScope.launch {
+                    runVoiceReminderPipeline(
+                        container = container,
+                        isManualTest = isManualTest,
+                        isScreenUnlock = isScreenUnlock,
+                        onClipFinished = {
+                            fallbackScope.launch {
+                                delay(1_500L)
+                                container.notificationHelper.cancelVoiceReminderBanner()
+                            }
+                        }
+                    )
+                }
             }
         }
     }

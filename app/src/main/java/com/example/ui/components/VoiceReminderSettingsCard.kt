@@ -21,15 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -39,11 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.audio.AudioPlaybackPhase
 import com.example.audio.AudioPlaybackUiState
 import com.example.audio.VoiceGuardBlockReason
 import com.example.audio.VoiceReminderClip
@@ -57,12 +54,13 @@ fun VoiceReminderSettingsCard(
     uiState: VoiceReminderUiState,
     audioPlayback: AudioPlaybackUiState,
     onSetEnabled: (Boolean) -> Unit,
+    onSetScreenUnlockEnabled: (Boolean) -> Unit = {},
     onSetIntervalMinutes: (Int) -> Unit,
     onSetQuietHoursEnabled: (Boolean) -> Unit,
     onSetQuietHours: (startHour: Int, endHour: Int) -> Unit,
     onSetOnlyWhenScreenOn: (Boolean) -> Unit,
-    onPreviewClip: (VoiceReminderClip) -> Unit,
-    onStopAudio: () -> Unit,
+    onPreviewClip: (VoiceReminderClip) -> Unit = {},
+    onStopAudio: () -> Unit = {},
     onTestVoiceReminder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -102,7 +100,7 @@ fun VoiceReminderSettingsCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "أذكار وأدعية وتحفيز للصلاة بصوت قصير وعفوي دون شاشة منبثقة",
+                            text = "أذكار وأدعية وصلاة على النبي ﷺ بصوت قصير وعفوي مع شعار علوي عابر",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -119,7 +117,7 @@ fun VoiceReminderSettingsCard(
                 )
             }
 
-            // Always-visible Prayer Guard Assurance Pill
+            // Always-visible Prayer Guard & Non-Intrusiveness Assurance Pill
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -138,7 +136,7 @@ fun VoiceReminderSettingsCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "حماية تلقائية لأوقات الصلاة: يُمنع التشغيل قبل كل أذان بـ 5 دقائق وحتى بعده بـ 30 دقيقة، مع احترام الوضع الصامت والمكالمات.",
+                        text = "نظام ذكي غير مزعج: يمنع التشغيل تلقائياً قبل كل أذان بـ 5 دقائق وحتى بعده بـ 30 دقيقة، وكذلك مع الصامت والمكالمات وتشغيل الفيديو.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -206,10 +204,55 @@ fun VoiceReminderSettingsCard(
                         }
                     }
 
+                    // Spontaneous Screen-Unlock Dhikr Toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LockOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "التذكير العفوي عند فتح قفل الشاشة",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "يذكّرك بالصلاة على النبي ﷺ والأذكار أحياناً عند فتح الجوال (بفاصل ذكي 45–90 دقيقة وتخطي عشوائي لطيف)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = uiState.screenUnlockEnabled,
+                            onCheckedChange = onSetScreenUnlockEnabled,
+                            modifier = Modifier.testTag("voice_screen_unlock_switch"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ext.solidActionContent,
+                                checkedTrackColor = ext.solidActionBg
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                     // Cadence / Interval Selection
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "وتيرة التذكير خلال اليوم",
+                            text = "وتيرة التذكير الدوري خلال اليوم",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -344,12 +387,12 @@ fun VoiceReminderSettingsCard(
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                             Text(
-                                text = "التشغيل فقط عند استخدام الهاتف",
+                                text = "التشغيل الدوري فقط عند إضاءة الشاشة",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "عند تفعيله يُشغّل التسجيل فقط والشاشة مفتوحة، وعند إيقافه يعمل بالخلفية مع احترام الوضع الصامت",
+                                text = "عند تفعيله يُشغّل التذكير الدوري فقط والشاشة مفتوحة، وعند إيقافه يعمل بالخلفية مع احترام الوضع الصامت",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -367,75 +410,18 @@ fun VoiceReminderSettingsCard(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Bundled Voice Clips Status / List (Bundled only, no file picker per user preference)
-                    val verifiedClips = uiState.catalog.verifiedClips
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "التسجيلات الصوتية المدمجة",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            StatusPillBadge(
-                                text = if (verifiedClips.isEmpty()) "جاهز للإضافة" else "${verifiedClips.size} مقطع جاهز",
-                                tone = if (verifiedClips.isEmpty()) "gold" else "soft"
-                            )
-                        }
-
-                        if (verifiedClips.isEmpty()) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = ext.goldSoftBg
-                            ) {
-                                Text(
-                                    text = "البنية الكاملة للجدولة وحماية أوقات الصلاة مفعّلة وجاهزة؛ بانتظار إضافة تسجيلاتك الصوتية المدمجة لتعمل تلقائياً بتدوير ذكي دون تكرار.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ext.goldSoftText,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                        } else {
-                            verifiedClips.forEach { clip ->
-                                val isPlaying = audioPlayback.activeTrackId == clip.id &&
-                                    audioPlayback.phase != AudioPlaybackPhase.IDLE
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = clip.titleAr,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = clip.category.labelAr,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            if (isPlaying) onStopAudio() else onPreviewClip(clip)
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPlaying) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                                            contentDescription = if (isPlaying) "إيقاف المعاينة" else "معاينة التسجيل",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    // Hidden clip list per user preference: only show a clean status summary badge
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.softAccentBg
+                    ) {
+                        Text(
+                            text = "الأذكار الصوتية مدمجة ومرتّبة تلقائياً حسب وقت اليوم (الصلاة على النبي ﷺ، أذكار الصباح والمساء، الضحى، قيام الليل، والنوم) وتظهر بشعار علوي لطيف أعلى الشاشة وقت التلاوة ثم تختفي تلقائياً.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(10.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
@@ -451,7 +437,7 @@ fun VoiceReminderSettingsCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("تجربة التذكير الصوتي وفحص الحماية الآن")
+                        Text("استمع لمثال الآن مع الشعار العلوي")
                     }
                 }
             }

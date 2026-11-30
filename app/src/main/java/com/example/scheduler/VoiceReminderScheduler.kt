@@ -9,6 +9,7 @@ import android.os.PowerManager
 import com.example.audio.PrayerAudioManager
 import com.example.audio.VoiceGuardBlockReason
 import com.example.audio.VoiceGuardEvaluation
+import com.example.audio.VoiceReminderClip
 import com.example.audio.VoiceReminderRepository
 import com.example.data.settings.UserSettings
 import com.example.data.settings.UserSettingsRepository
@@ -20,11 +21,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
+import kotlin.random.Random
 
 /**
- * Schedules, cancels, and validates automatic short Voice Reminders with strict
- * Prayer-Time Quiet Guard (`-5 min` to `+30 min` around every Fard prayer) and Night Quiet Hours.
+ * Schedules, cancels, and validates automatic short Voice Reminders (both periodic and
+ * spontaneous screen-unlock reminders) with strict Prayer-Time Quiet Guard (`-5 min` to `+30 min`
+ * around every Fard prayer), Night Quiet Hours, Silent/Call/Video protection, and 45-90m cooldown.
  */
 class VoiceReminderScheduler(
     private val context: Context,
@@ -136,6 +141,13 @@ class VoiceReminderScheduler(
             )
         }
 
+        if (!isManualTest && audioManager.isExternalMediaOrVideoActive()) {
+            return@withContext VoiceGuardEvaluation(
+                allowed = false,
+                reason = VoiceGuardBlockReason.MEDIA_OR_VIDEO_PLAYING
+            )
+        }
+
         if (!isManualTest && settings.voiceReminderOnlyWhenScreenOn) {
             val interactive = screenInteractiveOverride ?: isScreenInteractiveAndUnlocked()
             if (!interactive) {
@@ -164,6 +176,149 @@ class VoiceReminderScheduler(
         }
 
         VoiceGuardEvaluation(allowed = true, reason = VoiceGuardBlockReason.ALLOWED)
+    }
+
+    /**
+     * Evaluates whether a screen-unlock (`ACTION_USER_PRESENT`) event should play a spontaneous
+     * Dhikr reminder right now:
+     * 1. Requires `voiceRemindersEnabled` AND `voiceReminderScreenUnlockEnabled`.
+     * 2. Requires all standard safety gates (outside Prayer Guard `-5m..+30m`, outside Night Quiet Hours,
+     *    not Silent/Vibrate, no Active Call, no Video/Media playing, no Adhan playing).
+     * 3. Enforces the 45-to-90-minute randomized cooldown since the last reminder + intentional
+     *    random gentleness skip (with a 15-minute snooze when skipped).
+     */
+    suspend fun evaluateScreenUnlockReadiness(
+        nowMillis: Long = System.currentTimeMillis(),
+        randomRoll0To99: Int = Random.nextInt(100),
+        screenInteractiveOverride: Boolean? = true
+    ): VoiceGuardEvaluation = withContext(Dispatchers.IO) {
+        val settings = settingsRepository.getSettingsOnce()
+        if (!settings.voiceRemindersEnabled || !settings.voiceReminderScreenUnlockEnabled) {
+            return@withContext VoiceGuardEvaluation(
+                allowed = false,
+                reason = VoiceGuardBlockReason.FEATURE_DISABLED
+            )
+        }
+
+        val baseEval = evaluatePlaybackReadiness(
+            nowMillis = nowMillis,
+            isManualTest = false,
+            screenInteractiveOverride = screenInteractiveOverride
+        )
+        if (!baseEval.allowed) {
+            return@withContext baseEval
+        }
+
+        val tz = TimeZone.getTimeZone(settings.timeZoneId)
+        val todayKey = formatLocalDayKey(nowMillis, tz)
+        val savedDayKey = prefs.getString(KEY_DAILY_DATE_KEY, "").orEmpty()
+        val dailyCount = if (savedDayKey == todayKey) {
+            prefs.getInt(KEY_DAILY_PLAYED_COUNT, 0)
+        } else {
+            prefs.edit()
+                .putString(KEY_DAILY_DATE_KEY, todayKey)
+                .putInt(KEY_DAILY_PLAYED_COUNT, 0)
+                .apply()
+            0
+        }
+
+        val lastPlayedAt = prefs.getLong(KEY_LAST_REMINDER_PLAYED_AT_MS, 0L)
+        val nextEligibleUnlockMs = prefs.getLong(KEY_NEXT_ELIGIBLE_UNLOCK_MS, 0L)
+
+        val unlockEval = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
+            nowMillis = nowMillis,
+            lastReminderPlayedAtMillis = lastPlayedAt,
+            nextEligibleUnlockMillis = nextEligibleUnlockMs,
+            dailyPlayedCount = dailyCount,
+            randomRoll0To99 = randomRoll0To99
+        )
+
+        if (!unlockEval.allowed && unlockEval.reason == VoiceGuardBlockReason.RANDOM_SKIP_FOR_GENTLENESS) {
+            val snoozeUntil = unlockEval.blockedUntilMillis ?: (nowMillis + 15 * 60_000L)
+            prefs.edit().putLong(KEY_NEXT_ELIGIBLE_UNLOCK_MS, snoozeUntil).apply()
+        }
+
+        unlockEval
+    }
+
+    /**
+     * Picks the best time-contextual clip for [nowMillis] without repeating recent clips.
+     */
+    suspend fun selectContextualClipForMoment(
+        nowMillis: Long = System.currentTimeMillis(),
+        isScreenUnlock: Boolean = false
+    ): VoiceReminderClip? = withContext(Dispatchers.IO) {
+        val settings = settingsRepository.getSettingsOnce()
+        val triple = computeScheduleTriple(settings, nowMillis)
+        val (preferredContexts, allowedContexts) = VoiceReminderPolicy.resolveTimeContextWindow(
+            epochMillis = nowMillis,
+            todaySchedule = triple.today,
+            tomorrowSchedule = triple.tomorrow,
+            timeZone = triple.timeZone,
+            isScreenUnlock = isScreenUnlock
+        )
+        val preferPrep = VoiceReminderPolicy.isApproachingPrayerForPrepClip(
+            epochMillis = nowMillis,
+            todaySchedule = triple.today,
+            tomorrowSchedule = triple.tomorrow
+        )
+        val recentIds = getRecentPlayedClipIds()
+        voiceReminderRepository.pickContextualClip(
+            lastPlayedClipId = settings.lastPlayedVoiceClipId,
+            recentClipIds = recentIds,
+            preferredContexts = preferredContexts,
+            allowedContexts = allowedContexts,
+            preferPrayerPrep = preferPrep
+        )
+    }
+
+    /**
+     * Records that [clipId] was just played at [nowMillis], advancing the randomized 45-90m
+     * unlock cooldown, updating the recent-clips ring buffer, and incrementing today's count.
+     */
+    suspend fun recordReminderPlayed(
+        clipId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        randomCooldownUnit0To100: Int = Random.nextInt(101)
+    ) = withContext(Dispatchers.IO) {
+        settingsRepository.setLastPlayedVoiceClipId(clipId)
+        val settings = settingsRepository.getSettingsOnce()
+        val tz = TimeZone.getTimeZone(settings.timeZoneId)
+        val todayKey = formatLocalDayKey(nowMillis, tz)
+        val savedDayKey = prefs.getString(KEY_DAILY_DATE_KEY, "").orEmpty()
+        val prevCount = if (savedDayKey == todayKey) prefs.getInt(KEY_DAILY_PLAYED_COUNT, 0) else 0
+
+        val updatedRecent = (listOf(clipId) + getRecentPlayedClipIds())
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(MAX_RECENT_CLIP_HISTORY)
+
+        val cooldownMs = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(randomCooldownUnit0To100)
+        val nextUnlockMs = nowMillis + cooldownMs
+
+        prefs.edit()
+            .putLong(KEY_LAST_REMINDER_PLAYED_AT_MS, nowMillis)
+            .putLong(KEY_NEXT_ELIGIBLE_UNLOCK_MS, nextUnlockMs)
+            .putString(KEY_DAILY_DATE_KEY, todayKey)
+            .putInt(KEY_DAILY_PLAYED_COUNT, prevCount + 1)
+            .putString(KEY_RECENT_CLIP_IDS, updatedRecent.joinToString(","))
+            .apply()
+    }
+
+    fun getRecentPlayedClipIds(): List<String> {
+        val raw = prefs.getString(KEY_RECENT_CLIP_IDS, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+    }
+
+    fun resetCooldownStateForTest() {
+        prefs.edit()
+            .remove(KEY_LAST_REMINDER_PLAYED_AT_MS)
+            .remove(KEY_NEXT_ELIGIBLE_UNLOCK_MS)
+            .remove(KEY_DAILY_DATE_KEY)
+            .remove(KEY_DAILY_PLAYED_COUNT)
+            .remove(KEY_RECENT_CLIP_IDS)
+            .apply()
     }
 
     /**
@@ -222,6 +377,17 @@ class VoiceReminderScheduler(
         return isInteractive && !isLocked
     }
 
+    private fun formatLocalDayKey(epochMillis: Long, timeZone: TimeZone): String {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = epochMillis }
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
     private fun buildAlarmPendingIntent(baseFlags: Int): PendingIntent {
         val intent = Intent(context, VoiceReminderReceiver::class.java).apply {
             action = VoiceReminderReceiver.ACTION_VOICE_REMINDER
@@ -266,6 +432,12 @@ class VoiceReminderScheduler(
     companion object {
         private const val PREFS_NAME = "rafiq_voice_reminder_prefs"
         private const val KEY_NEXT_TRIGGER_MS = "next_trigger_ms"
+        private const val KEY_LAST_REMINDER_PLAYED_AT_MS = "last_reminder_played_at_ms"
+        private const val KEY_NEXT_ELIGIBLE_UNLOCK_MS = "next_eligible_unlock_ms"
+        private const val KEY_DAILY_DATE_KEY = "daily_date_key"
+        private const val KEY_DAILY_PLAYED_COUNT = "daily_played_count"
+        private const val KEY_RECENT_CLIP_IDS = "recent_clip_ids"
+        private const val MAX_RECENT_CLIP_HISTORY = 8
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         const val VOICE_REMINDER_REQUEST_CODE = 910_500
     }

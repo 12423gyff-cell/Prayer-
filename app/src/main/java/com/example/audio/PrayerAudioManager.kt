@@ -6,6 +6,8 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,11 +15,13 @@ import java.io.File
 
 /**
  * Abstraction over Android MediaPlayer & AudioFocus to allow deterministic unit testing
- * of the 3-stage sequential announcement -> Adhan -> Post-Adhan Dua pipeline.
+ * of the 3-stage sequential announcement -> Adhan -> Post-Adhan Dua pipeline and
+ * non-blocking short Voice Reminders.
  */
 interface AudioPlaybackBackend {
     fun isDeviceSilentOrDnd(): Boolean
     fun isDeviceInActiveCall(): Boolean = false
+    fun isExternalMediaOrVideoActive(): Boolean = false
     fun requestFocus(useAlarmStream: Boolean, onFocusLost: () -> Unit): Boolean
     fun abandonFocus()
     fun playTrack(
@@ -31,9 +35,13 @@ interface AudioPlaybackBackend {
 
 class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackBackend {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val playerLock = Any()
+
     private var mediaPlayer: MediaPlayer? = null
     private var focusRequest: AudioFocusRequest? = null
     private var focusListener: AudioManager.OnAudioFocusChangeListener? = null
+    private var watchdogRunnable: Runnable? = null
 
     override fun isDeviceSilentOrDnd(): Boolean {
         val mode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
@@ -45,6 +53,14 @@ class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackB
         return mode == AudioManager.MODE_IN_CALL ||
             mode == AudioManager.MODE_IN_COMMUNICATION ||
             mode == AudioManager.MODE_RINGTONE
+    }
+
+    override fun isExternalMediaOrVideoActive(): Boolean {
+        val isOwnPlaying = synchronized(playerLock) {
+            runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false)
+        }
+        if (isOwnPlaying) return false
+        return runCatching { audioManager?.isMusicActive == true }.getOrDefault(false)
     }
 
     private fun buildAudioAttributes(useAlarmStream: Boolean): AudioAttributes {
@@ -69,7 +85,7 @@ class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackB
         val focusGain = if (useAlarmStream) {
             AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
         } else {
-            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
         }
         val result = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -95,13 +111,15 @@ class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackB
 
     override fun abandonFocus() {
         val am = audioManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { am.abandonAudioFocusRequest(it) }
-            focusRequest = null
-        } else {
-            focusListener?.let {
-                @Suppress("DEPRECATION")
-                am.abandonAudioFocus(it)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest?.let { am.abandonAudioFocusRequest(it) }
+                focusRequest = null
+            } else {
+                focusListener?.let {
+                    @Suppress("DEPRECATION")
+                    am.abandonAudioFocus(it)
+                }
             }
         }
         focusListener = null
@@ -114,55 +132,88 @@ class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackB
         onError: (String) -> Unit
     ) {
         stopAndRelease()
-        try {
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(buildAudioAttributes(useAlarmStream))
-            // Full player gain (within the user's selected Android stream volume) for crisp loud output
-            mp.setVolume(1.0f, 1.0f)
+        synchronized(playerLock) {
+            try {
+                val mp = MediaPlayer()
+                mp.setAudioAttributes(buildAudioAttributes(useAlarmStream))
+                mp.setVolume(1.0f, 1.0f)
 
-            when (track.storage) {
-                AudioSourceStorage.ASSET -> {
-                    val afd = context.assets.openFd(track.path)
-                    mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                    afd.close()
-                }
-                AudioSourceStorage.INTERNAL_FILE -> {
-                    val f = File(track.path)
-                    if (!f.exists()) {
-                        mp.release()
-                        onError("ملف الصوت غير موجود على الجهاز")
-                        return
+                when (track.storage) {
+                    AudioSourceStorage.ASSET -> {
+                        context.assets.openFd(track.path).use { afd ->
+                            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                        }
                     }
-                    mp.setDataSource(f.absolutePath)
+                    AudioSourceStorage.INTERNAL_FILE -> {
+                        val f = File(track.path)
+                        if (!f.exists()) {
+                            runCatching { mp.release() }
+                            onError("ملف الصوت غير موجود على الجهاز")
+                            return
+                        }
+                        mp.setDataSource(f.absolutePath)
+                    }
                 }
-            }
-            mp.setOnCompletionListener {
+
+                mp.setOnPreparedListener { preparedPlayer ->
+                    synchronized(playerLock) {
+                        if (mediaPlayer === preparedPlayer) {
+                            runCatching { preparedPlayer.start() }.onFailure { err ->
+                                stopAndRelease()
+                                onError(err.message ?: "تعذر بدء تشغيل الصوت")
+                            }
+                        }
+                    }
+                }
+                mp.setOnCompletionListener {
+                    stopAndRelease()
+                    onComplete()
+                }
+                mp.setOnErrorListener { _, what, extra ->
+                    stopAndRelease()
+                    onError("فشل تشغيل الصوت (رمز $what/$extra)")
+                    true
+                }
+
+                mediaPlayer = mp
+
+                // Attach a bounded safety timeout for short voice reminders so the player can NEVER hang
+                if (track.kind == AudioKind.VOICE_REMINDER) {
+                    val timeoutMs = (track.durationMs.coerceIn(3_000L, 15_000L) + 6_000L)
+                    val watchdog = Runnable {
+                        val stillActive = synchronized(playerLock) { mediaPlayer === mp }
+                        if (stillActive) {
+                            stopAndRelease()
+                            onComplete()
+                        }
+                    }
+                    watchdogRunnable = watchdog
+                    mainHandler.postDelayed(watchdog, timeoutMs)
+                }
+
+                // Non-blocking async preparation prevents main-thread freezes or ANRs on unlock
+                mp.prepareAsync()
+            } catch (e: Exception) {
                 stopAndRelease()
-                onComplete()
+                onError(e.message ?: "تعذر تشغيل الملف الصوتي")
             }
-            mp.setOnErrorListener { _, what, extra ->
-                stopAndRelease()
-                onError("فشل تشغيل الصوت (رمز $what/$extra)")
-                true
-            }
-            mediaPlayer = mp
-            mp.prepare()
-            mp.start()
-        } catch (e: Exception) {
-            stopAndRelease()
-            onError(e.message ?: "تعذر تشغيل الملف الصوتي")
         }
     }
 
     override fun stopAndRelease() {
-        mediaPlayer?.let { mp ->
-            runCatching {
-                if (mp.isPlaying) mp.stop()
+        synchronized(playerLock) {
+            watchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+            watchdogRunnable = null
+            val mp = mediaPlayer
+            mediaPlayer = null
+            if (mp != null) {
+                runCatching {
+                    if (mp.isPlaying) mp.stop()
+                }
+                runCatching { mp.reset() }
+                runCatching { mp.release() }
             }
-            runCatching { mp.reset() }
-            runCatching { mp.release() }
         }
-        mediaPlayer = null
     }
 }
 
@@ -176,7 +227,7 @@ class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackB
  * - For Sunnah, Nawafil, and Sunrise (hasAdhan = false):
  *     1) Announcement ONLY — strictly NEVER plays Adhan or Post-Adhan Dua.
  * - Uses Android Alarm stream (USAGE_ALARM) for prayer alerts for clear, strong loudness,
- *   and Media stream (USAGE_MEDIA) for in-app previews.
+ *   and Media stream (USAGE_MEDIA) for in-app previews and short voice reminders.
  * - Always releases MediaPlayer and abandons AudioFocus on completion, error, or stop().
  */
 class PrayerAudioManager(
@@ -202,10 +253,16 @@ class PrayerAudioManager(
 
     fun isDeviceInActiveCall(): Boolean = backend.isDeviceInActiveCall()
 
+    fun isExternalMediaOrVideoActive(): Boolean {
+        if (_playbackState.value.phase != AudioPlaybackPhase.IDLE) return false
+        return backend.isExternalMediaOrVideoActive()
+    }
+
     /**
      * Plays a short bundled voice reminder clip gently on the Media stream:
      * - Strictly refuses to interrupt an active prayer alert (Announcement / Adhan / Post-Adhan Dua).
-     * - Respects Silent/Vibrate mode and active voice calls (unless [bypassSilentCheck] is true for explicit user test).
+     * - Respects Silent/Vibrate mode, active voice calls, and external video/music playback
+     *   (unless [bypassSilentCheck] is true for explicit user test).
      * - Releases MediaPlayer and AudioFocus automatically on completion or error.
      */
     @Synchronized
@@ -218,7 +275,7 @@ class PrayerAudioManager(
             onFinished?.invoke()
             return false
         }
-        if (!bypassSilentCheck && backend.isDeviceSilentOrDnd()) {
+        if (!bypassSilentCheck && (backend.isDeviceSilentOrDnd() || isExternalMediaOrVideoActive())) {
             onFinished?.invoke()
             return false
         }

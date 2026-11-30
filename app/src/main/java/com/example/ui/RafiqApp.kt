@@ -267,6 +267,7 @@ fun RafiqApp(
                             onScheduleLiveTestAlarm = viewModel::scheduleLiveTestAlarm,
                             voiceReminderUiState = voiceReminderState,
                             onSetVoiceRemindersEnabled = viewModel::setVoiceRemindersEnabled,
+                            onSetVoiceReminderScreenUnlockEnabled = viewModel::setVoiceReminderScreenUnlockEnabled,
                             onSetVoiceReminderIntervalMinutes = viewModel::setVoiceReminderIntervalMinutes,
                             onSetVoiceReminderQuietHoursEnabled = viewModel::setVoiceReminderQuietHoursEnabled,
                             onSetVoiceReminderQuietHours = viewModel::setVoiceReminderQuietHours,
