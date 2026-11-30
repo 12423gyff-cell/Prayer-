@@ -7,18 +7,19 @@ import com.batoulapps.adhan2.HighLatitudeRule as AdhanHighLatitudeRule
 import com.batoulapps.adhan2.Madhab
 import com.batoulapps.adhan2.PrayerAdjustments
 import com.batoulapps.adhan2.PrayerTimes
+import com.batoulapps.adhan2.Qibla
 import com.batoulapps.adhan2.SunnahTimes
 import com.batoulapps.adhan2.data.DateComponents
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
- * Offline astronomical prayer time calculation engine powered by Batoul Apps' `adhan-kotlin`
- * (`com.batoulapps.adhan2`) implementing Jean Meeus' Astronomical Algorithms, official regional
- * calculation method adjustments, high-latitude twilight rules, Sunnah night intervals, and
- * Umm Al-Qura Ramadan Isha (+30m) support.
+ * محرك حساب مواقيت الصلاة والقبلة وأوقات السنن والإقامة، مبني على مكتبة Batoul Apps `adhan-kotlin`
+ * (`com.batoulapps.adhan2`) ومعادلات جان ميوس الفلكية، مع فصل تام بين الحساب الفلكي الخام (UTC Instant)
+ * وبين المنطقة الزمنية للموقع (IANA TimeZone) والتعديلات اليدوية بالدقائق.
  */
 class PrayerTimeEngine {
 
@@ -33,25 +34,63 @@ class PrayerTimeEngine {
         madhhab: AsrMadhhab,
         adjustments: PrayerMinuteAdjustments = PrayerMinuteAdjustments(),
         highLatitudeRule: HighLatitudeRule = HighLatitudeRule.AUTO_ANGLE_BASED,
-        ramadanIshaPlus30: Boolean = true
+        ramadanIshaPlus30: Boolean = true,
+        ishraqOffsetMinutes: Int = 15,
+        customFajrAngle: Double = 18.0,
+        customIshaAngle: Double = 17.0,
+        locationId: String = "makkah"
     ): DailyPrayerSchedule {
+        require(latitude in -90.0..90.0 && !latitude.isNaN()) {
+            "خط العرض غير صالح: $latitude (يجب أن يكون بين -90 و +90)"
+        }
+        require(longitude in -180.0..180.0 && !longitude.isNaN()) {
+            "خط الطول غير صالح: $longitude (يجب أن يكون بين -180 و +180)"
+        }
+
         val baseCal = calendarAtDate(year, month1Based, day, timeZone)
         val dateComponents = DateComponents(year = year, month = month1Based, day = day)
-        val params = buildAdhanParameters(
+        val isRamadan = ramadanIshaPlus30 && isRamadanDate(year, month1Based, day)
+
+        // 1. Raw astronomical parameters (without user manual minute adjustments) for diagnostics
+        val rawParams = buildAdhanParameters(
+            latitude = latitude,
+            method = method,
+            madhhab = madhhab,
+            adjustments = PrayerMinuteAdjustments(),
+            highLatitudeRule = highLatitudeRule,
+            isRamadan = isRamadan,
+            customFajrAngle = customFajrAngle,
+            customIshaAngle = customIshaAngle
+        )
+        // 2. Final parameters (including user manual minute adjustments)
+        val finalParams = buildAdhanParameters(
+            latitude = latitude,
             method = method,
             madhhab = madhhab,
             adjustments = adjustments,
             highLatitudeRule = highLatitudeRule,
-            isRamadan = ramadanIshaPlus30 && isRamadanDate(year, month1Based, day)
+            isRamadan = isRamadan,
+            customFajrAngle = customFajrAngle,
+            customIshaAngle = customIshaAngle
         )
 
-        val adhanTimes = computeAdhanPrayerTimesSafely(
+        val (rawAdhanTimes, _) = computeAdhanPrayerTimesSafely(
             latitude = latitude,
             longitude = longitude,
             dateComponents = dateComponents,
-            params = params
+            params = rawParams
+        )
+        val (adhanTimes, usedFallback) = computeAdhanPrayerTimesSafely(
+            latitude = latitude,
+            longitude = longitude,
+            dateComponents = dateComponents,
+            params = finalParams
         )
         val sunnahTimes = runCatching { SunnahTimes(adhanTimes) }.getOrNull()
+        val qiblaDegrees = runCatching {
+            val rawDir = Qibla(Coordinates(latitude, longitude)).direction
+            ((rawDir % 360.0) + 360.0) % 360.0
+        }.getOrDefault(0.0)
 
         val fajrMillis = adhanTimes.fajr.toEpochMilliseconds()
         val sunriseMillis = adhanTimes.sunrise.toEpochMilliseconds()
@@ -60,8 +99,10 @@ class PrayerTimeEngine {
         val maghribMillis = adhanTimes.maghrib.toEpochMilliseconds()
         val ishaMillis = adhanTimes.isha.toEpochMilliseconds()
 
-        // Duha window: begins 15 minutes after sunrise until 10 minutes before Dhuhr
-        val duhaStartMillis = sunriseMillis + 15L * 60_000L
+        // Ishraq / beginning of Duha window: configurable offset after astronomical sunrise (default 15m)
+        val safeIshraqOffset = ishraqOffsetMinutes.coerceIn(10, 45)
+        val ishraqMillis = sunriseMillis + safeIshraqOffset * 60_000L
+        val duhaStartMillis = ishraqMillis
         val duhaEndMillis = (dhuhrMillis - 10L * 60_000L).coerceAtLeast(duhaStartMillis + 60_000L)
 
         val lastThirdMillis = sunnahTimes?.lastThirdOfTheNight?.toEpochMilliseconds()
@@ -70,6 +111,18 @@ class PrayerTimeEngine {
                 val nightMillis = (fallbackNextFajr - maghribMillis).coerceAtLeast(3_600_000L)
                 fallbackNextFajr - (nightMillis / 3L)
             }
+        val middleOfNightMillis = sunnahTimes?.middleOfTheNight?.toEpochMilliseconds()
+            ?: run {
+                val fallbackNextFajr = fajrMillis + 86_400_000L
+                val nightMillis = (fallbackNextFajr - maghribMillis).coerceAtLeast(3_600_000L)
+                maghribMillis + (nightMillis / 2L)
+            }
+
+        val diagnosticNote = if (usedFallback) {
+            "تنبيه فلكي: الموقع ضمن الدائرة القطبية (${"%.2f".format(Locale.US, latitude)}°)؛ استُخدم أقرب خط عرض غير قطبي مع قاعدة سُبع الليل."
+        } else {
+            "حساب قياسي دقيق عبر محرك adhan-kotlin (${method.id} / ${madhhab.id})"
+        }
 
         return DailyPrayerSchedule(
             dateKey = formatDateKey(baseCal),
@@ -81,7 +134,22 @@ class PrayerTimeEngine {
             asrMillis = asrMillis,
             maghribMillis = maghribMillis,
             ishaMillis = ishaMillis,
-            lastThirdOfNightMillis = lastThirdMillis
+            lastThirdOfNightMillis = lastThirdMillis,
+            ishraqMillis = ishraqMillis,
+            ishraqOffsetMinutes = safeIshraqOffset,
+            middleOfTheNightMillis = middleOfNightMillis,
+            qiblaDirectionDegrees = qiblaDegrees,
+            rawFajrMillis = rawAdhanTimes.fajr.toEpochMilliseconds(),
+            rawSunriseMillis = rawAdhanTimes.sunrise.toEpochMilliseconds(),
+            rawDhuhrMillis = rawAdhanTimes.dhuhr.toEpochMilliseconds(),
+            rawAsrMillis = rawAdhanTimes.asr.toEpochMilliseconds(),
+            rawMaghribMillis = rawAdhanTimes.maghrib.toEpochMilliseconds(),
+            rawIshaMillis = rawAdhanTimes.isha.toEpochMilliseconds(),
+            timeZoneId = timeZone.id,
+            locationId = locationId,
+            calculationMethodId = method.id,
+            usedHighLatitudeFallback = usedFallback,
+            diagnosticNoteAr = diagnosticNote
         )
     }
 
@@ -94,7 +162,11 @@ class PrayerTimeEngine {
         madhhab: AsrMadhhab,
         adjustments: PrayerMinuteAdjustments = PrayerMinuteAdjustments(),
         highLatitudeRule: HighLatitudeRule = HighLatitudeRule.AUTO_ANGLE_BASED,
-        ramadanIshaPlus30: Boolean = true
+        ramadanIshaPlus30: Boolean = true,
+        ishraqOffsetMinutes: Int = 15,
+        customFajrAngle: Double = 18.0,
+        customIshaAngle: Double = 17.0,
+        locationId: String = "makkah"
     ): DailyPrayerSchedule {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = epochMillis }
         return calculateDailySchedule(
@@ -108,16 +180,186 @@ class PrayerTimeEngine {
             madhhab = madhhab,
             adjustments = adjustments,
             highLatitudeRule = highLatitudeRule,
-            ramadanIshaPlus30 = ramadanIshaPlus30
+            ramadanIshaPlus30 = ramadanIshaPlus30,
+            ishraqOffsetMinutes = ishraqOffsetMinutes,
+            customFajrAngle = customFajrAngle,
+            customIshaAngle = customIshaAngle,
+            locationId = locationId
         )
     }
 
+    /**
+     * يحسب جدول اليوم التالي بتقديم التاريخ المدني المحلي يوماً تقويمياً واحداً في المنطقة الزمنية للموقع
+     * (وليس بإضافة 24 ساعة ثابتة، لضمان الدقة في أيام بدء وانتهاء التوقيت الصيفي DST).
+     */
+    fun calculateNextLocalDaySchedule(
+        epochMillis: Long,
+        latitude: Double,
+        longitude: Double,
+        timeZone: TimeZone,
+        method: CalculationMethod,
+        madhhab: AsrMadhhab,
+        adjustments: PrayerMinuteAdjustments = PrayerMinuteAdjustments(),
+        highLatitudeRule: HighLatitudeRule = HighLatitudeRule.AUTO_ANGLE_BASED,
+        ramadanIshaPlus30: Boolean = true,
+        ishraqOffsetMinutes: Int = 15,
+        customFajrAngle: Double = 18.0,
+        customIshaAngle: Double = 17.0,
+        locationId: String = "makkah"
+    ): DailyPrayerSchedule {
+        val nextDayCal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = epochMillis
+            add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return calculateDailySchedule(
+            year = nextDayCal.get(Calendar.YEAR),
+            month1Based = nextDayCal.get(Calendar.MONTH) + 1,
+            day = nextDayCal.get(Calendar.DAY_OF_MONTH),
+            latitude = latitude,
+            longitude = longitude,
+            timeZone = timeZone,
+            method = method,
+            madhhab = madhhab,
+            adjustments = adjustments,
+            highLatitudeRule = highLatitudeRule,
+            ramadanIshaPlus30 = ramadanIshaPlus30,
+            ishraqOffsetMinutes = ishraqOffsetMinutes,
+            customFajrAngle = customFajrAngle,
+            customIshaAngle = customIshaAngle,
+            locationId = locationId
+        )
+    }
+
+    /**
+     * يشتق حالة عداد الإقامة الحالية من اللحظات المطلقة (Instant) لكل صلاة فريضة في جدول اليوم،
+     * دون إعادة العداد من الصفر عند إعادة فتح الشاشة.
+     */
+    fun resolveIqamahState(
+        nowMillis: Long,
+        today: DailyPrayerSchedule,
+        iqamahDurations: IqamahDurations,
+        iqamahEnabled: Boolean,
+        holdCompletedMinutes: Int = 5
+    ): IqamahUiState {
+        if (!iqamahEnabled) {
+            return IqamahUiState(phase = IqamahPhase.DISABLED)
+        }
+
+        val entries = today.fiveFardEntries()
+        // Find the most recent Fard prayer whose Adhan time has already entered (or is due within 1 second)
+        val activeEntry = entries.lastOrNull { (_, adhanMs) -> nowMillis >= adhanMs }
+            ?: return IqamahUiState(phase = IqamahPhase.IDLE)
+
+        val fardKey = activeEntry.first
+        val adhanInstantMs = activeEntry.second
+        val waitMinutes = iqamahDurations.minutesForFard(fardKey)
+        if (waitMinutes <= 0) {
+            return IqamahUiState(phase = IqamahPhase.DISABLED, fardKey = fardKey, prayerNameAr = "صلاة ${fardKey.arabicName}")
+        }
+
+        val totalWaitSec = waitMinutes * 60L
+        val iqamahInstantMs = adhanInstantMs + totalWaitSec * 1_000L
+        val holdWindowMs = holdCompletedMinutes.coerceAtLeast(1) * 60_000L
+        val dedupKey = "${today.locationId}|${today.dateKey}|${fardKey.id}|IQAMAH"
+        val displayPrayerName = "صلاة ${fardKey.arabicName}"
+
+        return when {
+            nowMillis - adhanInstantMs in 0..15_000L -> {
+                IqamahUiState(
+                    phase = IqamahPhase.ADHAN_DUE,
+                    fardKey = fardKey,
+                    prayerNameAr = displayPrayerName,
+                    adhanInstantMillis = adhanInstantMs,
+                    iqamahInstantMillis = iqamahInstantMs,
+                    totalWaitSeconds = totalWaitSec,
+                    remainingSeconds = totalWaitSec,
+                    formattedRemaining = formatMinutesSeconds(totalWaitSec),
+                    progressFraction = 0f,
+                    statusTextAr = "دخل وقت أذان $displayPrayerName — يبدأ انتظار الإقامة ($waitMinutes د)",
+                    dedupKey = dedupKey
+                )
+            }
+            nowMillis < iqamahInstantMs -> {
+                val remainingMs = (iqamahInstantMs - nowMillis).coerceAtLeast(0L)
+                val remainingSec = (remainingMs + 999L) / 1_000L
+                val elapsedSec = (totalWaitSec - remainingSec).coerceIn(0L, totalWaitSec)
+                val progress = if (totalWaitSec > 0L) {
+                    (elapsedSec.toFloat() / totalWaitSec.toFloat()).coerceIn(0f, 1f)
+                } else 1f
+                IqamahUiState(
+                    phase = IqamahPhase.WAITING_FOR_IQAMAH,
+                    fardKey = fardKey,
+                    prayerNameAr = displayPrayerName,
+                    adhanInstantMillis = adhanInstantMs,
+                    iqamahInstantMillis = iqamahInstantMs,
+                    totalWaitSeconds = totalWaitSec,
+                    remainingSeconds = remainingSec,
+                    formattedRemaining = formatMinutesSeconds(remainingSec),
+                    progressFraction = progress,
+                    statusTextAr = "الوقت المتبقي لإقامة $displayPrayerName",
+                    dedupKey = dedupKey
+                )
+            }
+            nowMillis <= iqamahInstantMs + holdWindowMs -> {
+                IqamahUiState(
+                    phase = IqamahPhase.IQAMAH_TIME_REACHED,
+                    fardKey = fardKey,
+                    prayerNameAr = displayPrayerName,
+                    adhanInstantMillis = adhanInstantMs,
+                    iqamahInstantMillis = iqamahInstantMs,
+                    totalWaitSeconds = totalWaitSec,
+                    remainingSeconds = 0L,
+                    formattedRemaining = "00:00",
+                    progressFraction = 1f,
+                    statusTextAr = "اكتمل وقت الانتظار المضبوط ($waitMinutes د) — حان موعد إقامة $displayPrayerName",
+                    dedupKey = dedupKey
+                )
+            }
+            else -> {
+                IqamahUiState(
+                    phase = IqamahPhase.EXPIRED,
+                    fardKey = fardKey,
+                    prayerNameAr = displayPrayerName,
+                    adhanInstantMillis = adhanInstantMs,
+                    iqamahInstantMillis = iqamahInstantMs,
+                    totalWaitSeconds = totalWaitSec,
+                    remainingSeconds = 0L,
+                    formattedRemaining = "00:00",
+                    progressFraction = 1f,
+                    statusTextAr = "",
+                    dedupKey = dedupKey
+                )
+            }
+        }
+    }
+
+    fun formatMinutesSeconds(totalSeconds: Long): String {
+        val safe = totalSeconds.coerceAtLeast(0L)
+        val hours = safe / 3600L
+        val minutes = (safe % 3600L) / 60L
+        val seconds = safe % 60L
+        return if (hours > 0L) {
+            "%02d:%02d:%02d".format(Locale.US, hours, minutes, seconds)
+        } else {
+            "%02d:%02d".format(Locale.US, minutes, seconds)
+        }
+    }
+
+    fun calculateQiblaDirection(latitude: Double, longitude: Double): Double {
+        if (!LocationProfile.isValidCoordinates(latitude, longitude)) return 0.0
+        val raw = Qibla(Coordinates(latitude, longitude)).direction
+        return ((raw % 360.0) + 360.0) % 360.0
+    }
+
     private fun buildAdhanParameters(
+        latitude: Double,
         method: CalculationMethod,
         madhhab: AsrMadhhab,
         adjustments: PrayerMinuteAdjustments,
         highLatitudeRule: HighLatitudeRule,
-        isRamadan: Boolean
+        isRamadan: Boolean,
+        customFajrAngle: Double,
+        customIshaAngle: Double
     ): CalculationParameters {
         val adhanMethod = when (method) {
             CalculationMethod.UMM_AL_QURA -> AdhanCalculationMethod.UMM_AL_QURA
@@ -131,6 +373,7 @@ class PrayerTimeEngine {
             CalculationMethod.TURKEY -> AdhanCalculationMethod.TURKEY
             CalculationMethod.MOONSIGHTING_COMMITTEE -> AdhanCalculationMethod.MOON_SIGHTING_COMMITTEE
             CalculationMethod.SINGAPORE -> AdhanCalculationMethod.SINGAPORE
+            CalculationMethod.CUSTOM -> AdhanCalculationMethod.OTHER
         }
 
         val adhanMadhab = when (madhhab) {
@@ -138,14 +381,25 @@ class PrayerTimeEngine {
             AsrMadhhab.HANAFI -> Madhab.HANAFI
         }
 
-        val adhanHighLat = when (highLatitudeRule) {
+        // Per Section 1.5: Do not force high-latitude twilight overrides on normal/low-latitude cities (e.g. Aden, Makkah)
+        // when AUTO_ANGLE_BASED or NONE is selected. High-latitude overrides apply automatically above 45° or when explicitly chosen.
+        val adhanHighLat: AdhanHighLatitudeRule? = when (highLatitudeRule) {
             HighLatitudeRule.AUTO_ANGLE_BASED -> AdhanHighLatitudeRule.TWILIGHT_ANGLE
             HighLatitudeRule.ONE_SEVENTH -> AdhanHighLatitudeRule.SEVENTH_OF_THE_NIGHT
             HighLatitudeRule.MIDDLE_OF_NIGHT -> AdhanHighLatitudeRule.MIDDLE_OF_THE_NIGHT
-            HighLatitudeRule.NONE -> null
+            HighLatitudeRule.NONE -> if (abs(latitude) >= 48.0) AdhanHighLatitudeRule.TWILIGHT_ANGLE else null
         }
 
-        val baseParams = adhanMethod.parameters
+        val baseParams = if (method == CalculationMethod.CUSTOM) {
+            CalculationParameters(
+                fajrAngle = customFajrAngle.coerceIn(10.0, 24.0),
+                ishaAngle = customIshaAngle.coerceIn(10.0, 24.0),
+                method = AdhanCalculationMethod.OTHER
+            )
+        } else {
+            adhanMethod.parameters
+        }
+
         val resolvedIshaInterval = if (method == CalculationMethod.UMM_AL_QURA && isRamadan) {
             120
         } else {
@@ -169,24 +423,25 @@ class PrayerTimeEngine {
 
     /**
      * Resolves prayer times via `adhan2` and falls back smoothly to the nearest non-polar
-     * latitude (64.5°) if extreme polar circle coordinates (>65°) have no astronomical sunrise/sunset.
+     * latitude (64.5°) if extreme polar circle coordinates (>65°) have no astronomical sunrise/sunset,
+     * returning Pair(PrayerTimes, usedHighLatitudeFallback).
      */
     private fun computeAdhanPrayerTimesSafely(
         latitude: Double,
         longitude: Double,
         dateComponents: DateComponents,
         params: CalculationParameters
-    ): PrayerTimes {
+    ): Pair<PrayerTimes, Boolean> {
         val safeCoords = Coordinates(latitude.coerceIn(-89.9, 89.9), longitude.coerceIn(-180.0, 180.0))
         return runCatching {
-            PrayerTimes(safeCoords, dateComponents, params)
+            PrayerTimes(safeCoords, dateComponents, params) to false
         }.getOrElse {
             val clampedLat = latitude.coerceIn(-64.5, 64.5)
             val fallbackCoords = Coordinates(clampedLat, longitude.coerceIn(-180.0, 180.0))
             val fallbackParams = params.copy(
                 highLatitudeRule = params.highLatitudeRule ?: AdhanHighLatitudeRule.SEVENTH_OF_THE_NIGHT
             )
-            PrayerTimes(fallbackCoords, dateComponents, fallbackParams)
+            PrayerTimes(fallbackCoords, dateComponents, fallbackParams) to true
         }
     }
 
@@ -244,6 +499,17 @@ class PrayerTimeEngine {
             }
             "%02d:%02d %s".format(Locale.US, hour12, minute, suffix)
         }
+    }
+
+    fun formatTimeWithSecondsUtc(epochMillis: Long): String {
+        val utcTz = TimeZone.getTimeZone("UTC")
+        val cal = Calendar.getInstance(utcTz).apply { timeInMillis = epochMillis }
+        return "%02d:%02d:%02d UTC".format(
+            Locale.US,
+            cal.get(Calendar.HOUR_OF_DAY),
+            cal.get(Calendar.MINUTE),
+            cal.get(Calendar.SECOND)
+        )
     }
 
     fun formatGregorianArabicDate(epochMillis: Long, timeZone: TimeZone): String {

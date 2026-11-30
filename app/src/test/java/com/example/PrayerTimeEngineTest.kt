@@ -5,6 +5,9 @@ import com.example.domain.BuiltInCities
 import com.example.domain.CalculationMethod
 import com.example.domain.FardKey
 import com.example.domain.HighLatitudeRule
+import com.example.domain.IqamahDurations
+import com.example.domain.IqamahPhase
+import com.example.domain.LocationProfile
 import com.example.domain.PrayerMinuteAdjustments
 import com.example.domain.PrayerTimeEngine
 import org.junit.Assert.assertEquals
@@ -23,6 +26,7 @@ class PrayerTimeEngineTest {
         val makkah = BuiltInCities.findById("makkah")
         val cairo = BuiltInCities.findById("cairo")
         val london = BuiltInCities.findById("london")
+        val aden = BuiltInCities.findById("aden")
 
         val sMakkah = engine.calculateDailySchedule(
             2026, 3, 21, makkah.latitude, makkah.longitude,
@@ -36,28 +40,36 @@ class PrayerTimeEngineTest {
             2026, 3, 21, london.latitude, london.longitude,
             TimeZone.getTimeZone(london.timeZoneId), CalculationMethod.MWL, AsrMadhhab.STANDARD
         )
+        val sAden = engine.calculateDailySchedule(
+            2026, 3, 21, aden.latitude, aden.longitude,
+            TimeZone.getTimeZone(aden.timeZoneId), CalculationMethod.UMM_AL_QURA, AsrMadhhab.STANDARD
+        )
 
-        listOf(sMakkah, sCairo, sLondon).forEach { s ->
+        listOf(sMakkah, sCairo, sLondon, sAden).forEach { s ->
             assertTrue("Fajr < Sunrise", s.fajrMillis < s.sunriseMillis)
+            assertTrue("Sunrise < Ishraq", s.sunriseMillis < s.ishraqMillis)
             assertTrue("Sunrise < DuhaStart", s.sunriseMillis < s.duhaStartMillis)
             assertTrue("DuhaStart < DuhaEnd", s.duhaStartMillis < s.duhaEndMillis)
             assertTrue("DuhaEnd < Dhuhr", s.duhaEndMillis < s.dhuhrMillis)
             assertTrue("Dhuhr < Asr", s.dhuhrMillis < s.asrMillis)
             assertTrue("Asr < Maghrib", s.asrMillis < s.maghribMillis)
             assertTrue("Maghrib < Isha", s.maghribMillis < s.ishaMillis)
+            assertTrue("Maghrib < MiddleOfNight", s.maghribMillis < s.middleOfNightMillis)
+            assertTrue("MiddleOfNight < LastThird", s.middleOfNightMillis < s.lastThirdOfNightMillis)
             assertTrue("Isha < LastThird", s.ishaMillis < s.lastThirdOfNightMillis)
         }
 
         val makkahDhuhr = engine.formatTime(sMakkah.dhuhrMillis, TimeZone.getTimeZone(makkah.timeZoneId), true)
         val cairoDhuhr = engine.formatTime(sCairo.dhuhrMillis, TimeZone.getTimeZone(cairo.timeZoneId), true)
         val londonDhuhr = engine.formatTime(sLondon.dhuhrMillis, TimeZone.getTimeZone(london.timeZoneId), true)
+        val adenDhuhr = engine.formatTime(sAden.dhuhrMillis, TimeZone.getTimeZone(aden.timeZoneId), true)
 
         assertNotEquals("Makkah and Cairo Fajr millis differ", sMakkah.fajrMillis, sCairo.fajrMillis)
         assertNotEquals("Makkah and London Dhuhr millis differ", sMakkah.dhuhrMillis, sLondon.dhuhrMillis)
-        // Sanity check equinox solar noon near 12:00-12:35 local time
         assertTrue("Makkah Dhuhr expected ~12:20-12:35, got $makkahDhuhr", makkahDhuhr.startsWith("12:"))
         assertTrue("Cairo Dhuhr expected ~12:00-12:15, got $cairoDhuhr", cairoDhuhr.startsWith("12:"))
         assertTrue("London Dhuhr expected ~12:00-12:15, got $londonDhuhr", londonDhuhr.startsWith("12:"))
+        assertTrue("Aden Dhuhr expected ~12:00-12:15, got $adenDhuhr", adenDhuhr.startsWith("12:"))
     }
 
     @Test
@@ -301,7 +313,109 @@ class PrayerTimeEngineTest {
         assertTrue(polar.fajrMillis < polar.sunriseMillis)
         assertTrue(polar.sunriseMillis < polar.dhuhrMillis)
         assertTrue(polar.dhuhrMillis < polar.asrMillis)
+        assertTrue(polar.dhuhrMillis < polar.asrMillis)
         assertTrue(polar.asrMillis < polar.maghribMillis)
         assertTrue(polar.maghribMillis < polar.ishaMillis)
+    }
+
+    @Test
+    fun `leap year day 2024-02-29 and DST transitions compute valid schedules`() {
+        val nyTz = TimeZone.getTimeZone("America/New_York")
+        val leapDay = engine.calculateDailySchedule(
+            2024, 2, 29, 40.7128, -74.0060, nyTz,
+            CalculationMethod.ISNA, AsrMadhhab.STANDARD
+        )
+        assertEquals("2024-02-29", leapDay.dateKey)
+        assertTrue(leapDay.fajrMillis < leapDay.sunriseMillis)
+        assertTrue(leapDay.dhuhrMillis < leapDay.asrMillis)
+
+        // US Spring-Forward DST transition: 2026-03-08 vs 2026-03-07
+        val beforeDst = engine.calculateDailySchedule(
+            2026, 3, 7, 40.7128, -74.0060, nyTz,
+            CalculationMethod.ISNA, AsrMadhhab.STANDARD
+        )
+        val afterDst = engine.calculateDailySchedule(
+            2026, 3, 8, 40.7128, -74.0060, nyTz,
+            CalculationMethod.ISNA, AsrMadhhab.STANDARD
+        )
+        val dhuhrBefore = engine.formatTime(beforeDst.dhuhrMillis, nyTz, true)
+        val dhuhrAfter = engine.formatTime(afterDst.dhuhrMillis, nyTz, true)
+        // Before DST solar noon in NYC is ~12:07 EST; after DST spring-forward it shifts to ~13:07 EDT
+        assertTrue("NYC Dhuhr before DST expected 12:xx, got $dhuhrBefore", dhuhrBefore.startsWith("12:"))
+        assertTrue("NYC Dhuhr after DST expected 13:xx, got $dhuhrAfter", dhuhrAfter.startsWith("13:"))
+    }
+
+    @Test
+    fun `qibla direction and ishraq offset and coordinate validation work accurately`() {
+        // Coordinate validation rejects invalid ranges and (0,0) null-island default
+        assertFalse(LocationProfile.isValidCoordinates(0.0, 0.0))
+        assertFalse(LocationProfile.isValidCoordinates(95.0, 45.0))
+        assertFalse(LocationProfile.isValidCoordinates(21.0, 185.0))
+        assertTrue(LocationProfile.isValidCoordinates(12.7855, 45.0187)) // Aden
+
+        val adenTz = TimeZone.getTimeZone("Asia/Aden")
+        val s15 = engine.calculateDailySchedule(
+            2026, 5, 10, 12.7855, 45.0187, adenTz,
+            CalculationMethod.UMM_AL_QURA, AsrMadhhab.STANDARD,
+            ishraqOffsetMinutes = 15
+        )
+        val s20 = engine.calculateDailySchedule(
+            2026, 5, 10, 12.7855, 45.0187, adenTz,
+            CalculationMethod.UMM_AL_QURA, AsrMadhhab.STANDARD,
+            ishraqOffsetMinutes = 20
+        )
+
+        assertEquals(15L, (s15.ishraqMillis - s15.sunriseMillis) / 60_000L)
+        assertEquals(20L, (s20.ishraqMillis - s20.sunriseMillis) / 60_000L)
+        // Qibla from Aden (south-east of Makkah) is North-West (~330°-335°)
+        assertTrue("Aden Qibla expected 325..340 deg, got ${s15.qiblaDirectionDegrees}", s15.qiblaDirectionDegrees in 325.0..340.0)
+    }
+
+    @Test
+    fun `iqamah state machine resolves phases and persists across app reopen via timestamps`() {
+        val aden = BuiltInCities.findById("aden")
+        val tz = TimeZone.getTimeZone(aden.timeZoneId)
+        val today = engine.calculateDailySchedule(
+            2026, 4, 15, aden.latitude, aden.longitude, tz,
+            CalculationMethod.UMM_AL_QURA, AsrMadhhab.STANDARD,
+            locationId = aden.id
+        )
+        val durations = IqamahDurations(
+            fajrMinutes = 20,
+            dhuhrMinutes = 15,
+            asrMinutes = 15,
+            maghribMinutes = 10,
+            ishaMinutes = 15
+        )
+
+        // 1. 10 minutes before Fajr -> IDLE (no prayer has entered today yet)
+        val beforeFajr = engine.resolveIqamahState(today.fajrMillis - 600_000L, today, iqamahDurations = durations, iqamahEnabled = true)
+        assertEquals(IqamahPhase.IDLE, beforeFajr.phase)
+
+        // 1b. 5 minutes before Dhuhr -> Fajr Iqamah has already EXPIRED
+        val beforeDhuhr = engine.resolveIqamahState(today.dhuhrMillis - 300_000L, today, iqamahDurations = durations, iqamahEnabled = true)
+        assertEquals(IqamahPhase.EXPIRED, beforeDhuhr.phase)
+
+        // 2. 10 seconds after Dhuhr Adhan -> ADHAN_DUE
+        val atDhuhrAdhan = engine.resolveIqamahState(today.dhuhrMillis + 10_000L, today, iqamahDurations = durations, iqamahEnabled = true)
+        assertEquals(IqamahPhase.ADHAN_DUE, atDhuhrAdhan.phase)
+        assertEquals(FardKey.DHUHR, atDhuhrAdhan.fardKey)
+
+        // 3. 7 minutes (420s) after Dhuhr Adhan (simulating app closed and reopened mid-wait) -> WAITING_FOR_IQAMAH with 08:00 left
+        val midWait = engine.resolveIqamahState(today.dhuhrMillis + 420_000L, today, iqamahDurations = durations, iqamahEnabled = true)
+        assertEquals(IqamahPhase.WAITING_FOR_IQAMAH, midWait.phase)
+        assertEquals(480L, midWait.remainingSeconds)
+        assertEquals("08:00", midWait.formattedRemaining)
+
+        // 4. Exactly at 15 minutes (900s) after Dhuhr Adhan -> IQAMAH_TIME_REACHED with dedupKey
+        val reached = engine.resolveIqamahState(today.dhuhrMillis + 900_000L, today, iqamahDurations = durations, iqamahEnabled = true)
+        assertEquals(IqamahPhase.IQAMAH_TIME_REACHED, reached.phase)
+        assertEquals("00:00", reached.formattedRemaining)
+        assertTrue(reached.dedupKey.contains("DHUHR"))
+
+        // 5. 10 minutes after Iqamah completion -> EXPIRED (hidden from Home)
+        val expired = engine.resolveIqamahState(today.dhuhrMillis + 900_000L + 600_000L, today, iqamahDurations = durations, iqamahEnabled = true)
+        assertEquals(IqamahPhase.EXPIRED, expired.phase)
+        assertFalse(expired.isVisibleOnHome)
     }
 }

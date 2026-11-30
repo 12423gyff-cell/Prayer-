@@ -84,6 +84,25 @@ class PrayerAlertForegroundService : Service() {
                     container.notificationHelper.showBuiltNotification(activeNotificationId, initialNotification)
                 }
 
+                // Proactively open PrayerAlertActivity when allowed by OS (e.g., screen unlocked / app visible / fullScreenIntent granted)
+                runCatching {
+                    val alertScreenIntent = Intent(this, com.example.alert.PrayerAlertActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        putExtra(NotificationHelper.EXTRA_PRAYER_ID, prayerId)
+                        putExtra(NotificationHelper.EXTRA_PRAYER_NAME, prayerName)
+                        putExtra(NotificationHelper.EXTRA_IS_FARD, isFard)
+                        putExtra(NotificationHelper.EXTRA_FORMATTED_TIME, formattedTime)
+                        putExtra(NotificationHelper.EXTRA_SUBTITLE, subtitle)
+                        putExtra(NotificationHelper.EXTRA_NOTIFICATION_ID, activeNotificationId)
+                        putExtra(NotificationHelper.EXTRA_IS_TEST_ALARM, isTestAlarm)
+                    }
+                    startActivity(alertScreenIntent)
+                }
+
                 acquireBoundedWakeLock()
 
                 serviceScope.launch {
@@ -99,7 +118,7 @@ class PrayerAlertForegroundService : Service() {
                         notificationId = activeNotificationId
                     )
                     if (!startedAudio) {
-                        // No audio started (e.g. silent mode or disabled); post standard alert & release service
+                        // No audio started (e.g. silent mode or disabled); post standard alert & release service while keeping notification
                         stopServiceCleanly(keepNotification = true)
                     }
                 }
@@ -161,7 +180,8 @@ class PrayerAlertForegroundService : Service() {
             adhanTrack = adhanTrack,
             postAdhanDuaTrack = postAdhanDuaTrack,
             onSequenceFinished = {
-                stopServiceCleanly(keepNotification = false)
+                // Detach foreground service when audio completes while keeping the alert notification active until user interacts
+                stopServiceCleanly(keepNotification = true)
             }
         )
 

@@ -71,7 +71,8 @@ class ReminderScheduler(
                     adjustments = settings.adjustments,
                     use24Hour = settings.use24HourFormat,
                     highLatitudeRule = settings.highLatitudeRule,
-                    ramadanIshaPlus30 = settings.ramadanIshaPlus30
+                    ramadanIshaPlus30 = settings.ramadanIshaPlus30,
+                    ishraqOffsetMinutes = settings.ishraqOffsetMinutes
                 )
 
                 if (resolved == null) {
@@ -125,43 +126,52 @@ class ReminderScheduler(
                 )
             }
 
-            // Optional Sunrise / Shuruq reminder (plays sunrise announcement ONLY — never Adhan or Dua)
+            // Optional Sunrise / Ishraq reminder (plays sunrise/Ishraq announcement ONLY — never Adhan or Dua)
             if (settings.sunriseReminderEnabled) {
                 val todaySchedule = engine.calculateForMillis(
-                    nowMillis,
-                    settings.latitude,
-                    settings.longitude,
-                    tz,
-                    settings.calculationMethod,
-                    settings.asrMadhhab,
-                    settings.adjustments,
-                    settings.highLatitudeRule,
-                    settings.ramadanIshaPlus30
+                    epochMillis = nowMillis,
+                    latitude = settings.latitude,
+                    longitude = settings.longitude,
+                    timeZone = tz,
+                    method = settings.calculationMethod,
+                    madhhab = settings.asrMadhhab,
+                    adjustments = settings.adjustments,
+                    highLatitudeRule = settings.highLatitudeRule,
+                    ramadanIshaPlus30 = settings.ramadanIshaPlus30,
+                    ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
+                    locationId = settings.cityId
                 )
-                val tomorrowSchedule = engine.calculateForMillis(
-                    nowMillis + 86_400_000L,
-                    settings.latitude,
-                    settings.longitude,
-                    tz,
-                    settings.calculationMethod,
-                    settings.asrMadhhab,
-                    settings.adjustments,
-                    settings.highLatitudeRule,
-                    settings.ramadanIshaPlus30
+                val tomorrowSchedule = engine.calculateNextLocalDaySchedule(
+                    epochMillis = nowMillis,
+                    latitude = settings.latitude,
+                    longitude = settings.longitude,
+                    timeZone = tz,
+                    method = settings.calculationMethod,
+                    madhhab = settings.asrMadhhab,
+                    adjustments = settings.adjustments,
+                    highLatitudeRule = settings.highLatitudeRule,
+                    ramadanIshaPlus30 = settings.ramadanIshaPlus30,
+                    ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
+                    locationId = settings.cityId
                 )
-                val useToday = todaySchedule.sunriseMillis > nowMillis + 1_000L
-                val sunriseMillis = if (useToday) todaySchedule.sunriseMillis else tomorrowSchedule.sunriseMillis
+                val useToday = todaySchedule.ishraqMillis > nowMillis + 1_000L
+                val ishraqTriggerMillis = if (useToday) todaySchedule.ishraqMillis else tomorrowSchedule.ishraqMillis
+                val sunriseDisplayMillis = if (useToday) todaySchedule.sunriseMillis else tomorrowSchedule.sunriseMillis
                 val sunriseDateKey = if (useToday) todaySchedule.dateKey else tomorrowSchedule.dateKey
                 val sunriseCode = buildUniqueRequestCode(PRAYER_ID_SUNRISE, sunriseDateKey)
-                val formattedSunrise = engine.formatTime(sunriseMillis, tz, settings.use24HourFormat)
+                val formattedIshraq = engine.formatTime(ishraqTriggerMillis, tz, settings.use24HourFormat)
+                val formattedSunrise = engine.formatTime(sunriseDisplayMillis, tz, settings.use24HourFormat)
 
                 val sunriseIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
                     action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
                     putExtra(NotificationHelper.EXTRA_PRAYER_ID, PRAYER_ID_SUNRISE)
-                    putExtra(NotificationHelper.EXTRA_PRAYER_NAME, "وقت الشروق")
+                    putExtra(NotificationHelper.EXTRA_PRAYER_NAME, "صلاة الإشراق (الضحى المبكر)")
                     putExtra(NotificationHelper.EXTRA_IS_FARD, false)
-                    putExtra(NotificationHelper.EXTRA_FORMATTED_TIME, formattedSunrise)
-                    putExtra(NotificationHelper.EXTRA_SUBTITLE, "حان الآن وقت صلاة الشروق")
+                    putExtra(NotificationHelper.EXTRA_FORMATTED_TIME, formattedIshraq)
+                    putExtra(
+                        NotificationHelper.EXTRA_SUBTITLE,
+                        "بعد الشروق ($formattedSunrise) بـ ${settings.ishraqOffsetMinutes} دقيقة"
+                    )
                     putExtra(NotificationHelper.EXTRA_DATE_KEY, sunriseDateKey)
                     putExtra(NotificationHelper.EXTRA_IS_TEST_ALARM, false)
                 }
@@ -172,7 +182,7 @@ class ReminderScheduler(
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 schedulePlatformAlarm(
-                    triggerAtMillis = sunriseMillis,
+                    triggerAtMillis = ishraqTriggerMillis,
                     pendingIntent = sunrisePi,
                     canExact = canExact,
                     useAlarmClock = false
@@ -181,9 +191,9 @@ class ReminderScheduler(
                 scheduledItems.add(
                     ScheduledAlarmItem(
                         prayerId = PRAYER_ID_SUNRISE,
-                        prayerName = "وقت الشروق",
+                        prayerName = "صلاة الإشراق",
                         dateKey = sunriseDateKey,
-                        triggerMillis = sunriseMillis,
+                        triggerMillis = ishraqTriggerMillis,
                         requestCode = sunriseCode
                     )
                 )
@@ -217,9 +227,9 @@ class ReminderScheduler(
         val prayerId = if (isFard) FardKey.FAJR.prayerId else "nafilah_duha"
         val prayerName = if (isFard) "صلاة الفجر" else "صلاة الضحى"
         val subtitle = if (isFard) {
-            "اختبار حقيقي للتسلسل: الإعلان ← الأذان ← الدعاء"
+            "حي على الصلاة"
         } else {
-            "اختبار حقيقي للسنة: الإعلان فقط دون أذان"
+            "سنة مؤكدة"
         }
 
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {

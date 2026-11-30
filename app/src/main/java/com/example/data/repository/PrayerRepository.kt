@@ -82,16 +82,17 @@ class PrayerRepository(
 
     suspend fun ensureSeededFromAssets(): CatalogImportReport = withContext(Dispatchers.IO) {
         val existingCount = prayerDao.countRecords()
-        if (existingCount > 0) {
+        val hasCoreMeta = prayerDao.getMetaOnce("core_sources") != null
+        if (existingCount > 0 && hasCoreMeta) {
             return@withContext CatalogImportReport(
                 recordCount = existingCount,
                 synonymCount = prayerDao.getAllSynonymsOnce().size,
-                metaCount = 0,
+                metaCount = 5,
                 warnings = emptyList()
             )
         }
         val jsonText = context.assets.open("prayers_database.json").bufferedReader().use { it.readText() }
-        importFromJsonString(jsonText, seedInitialDefaults = true)
+        importFromJsonString(jsonText, seedInitialDefaults = existingCount == 0)
     }
 
     suspend fun importFromJsonString(
@@ -99,6 +100,9 @@ class PrayerRepository(
         seedInitialDefaults: Boolean = false
     ): CatalogImportReport = withContext(Dispatchers.IO) {
         val parsed = PrayerDatabaseParser.parse(jsonText)
+        require(parsed.records.isNotEmpty()) {
+            "ملف قاعدة البيانات لا يحتوي على أي سجلات صلوات صالحة؛ تم الحفاظ على البيانات الحالية"
+        }
         prayerDao.replaceCatalog(parsed.records, parsed.synonyms, parsed.meta)
 
         // Only initialize the 5 obligatory daily prayers in My List by default —

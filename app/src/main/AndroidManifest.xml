@@ -70,6 +70,19 @@
             android:name=".scheduler.PrayerAlertForegroundService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".scheduler.VoiceReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.ACTION_VOICE_REMINDER" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".scheduler.VoiceReminderPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 
 </manifest>

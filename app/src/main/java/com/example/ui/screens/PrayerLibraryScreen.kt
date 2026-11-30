@@ -58,8 +58,7 @@ import com.example.ui.components.PrayerCategoryCircleBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.components.recordTypeArabicLabel
-import com.example.ui.theme.SoftMintCard
-import com.example.ui.theme.TealPrimary
+import com.example.ui.theme.rafiqColors
 
 private data class CategoryChipSpec(val id: String, val label: String)
 
@@ -178,9 +177,9 @@ fun PrayerLibraryScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = TealPrimary,
-                                selectedLabelColor = Color.White,
-                                containerColor = SoftMintCard,
+                                selectedContainerColor = MaterialTheme.rafiqColors.solidActionBg,
+                                selectedLabelColor = MaterialTheme.rafiqColors.solidActionContent,
+                                containerColor = MaterialTheme.rafiqColors.softAccentBg,
                                 labelColor = MaterialTheme.colorScheme.onSurface
                             ),
                             border = null
@@ -313,7 +312,7 @@ private fun LibrarySectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = TealPrimary
+            color = MaterialTheme.colorScheme.primary
         )
         HorizontalDivider(
             modifier = Modifier.weight(1f),
@@ -421,8 +420,8 @@ private fun LibraryPrayerCard(
                     onCheckedChange = onToggleInMyList,
                     modifier = Modifier.testTag("library_switch_${rec.id}"),
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = TealPrimary
+                        checkedThumbColor = MaterialTheme.rafiqColors.solidActionContent,
+                        checkedTrackColor = MaterialTheme.rafiqColors.solidActionBg
                     )
                 )
             } else {

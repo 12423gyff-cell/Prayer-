@@ -17,6 +17,7 @@ import java.io.File
  */
 interface AudioPlaybackBackend {
     fun isDeviceSilentOrDnd(): Boolean
+    fun isDeviceInActiveCall(): Boolean = false
     fun requestFocus(useAlarmStream: Boolean, onFocusLost: () -> Unit): Boolean
     fun abandonFocus()
     fun playTrack(
@@ -39,41 +40,57 @@ class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackB
         return mode == AudioManager.RINGER_MODE_SILENT || mode == AudioManager.RINGER_MODE_VIBRATE
     }
 
+    override fun isDeviceInActiveCall(): Boolean {
+        val mode = audioManager?.mode ?: AudioManager.MODE_NORMAL
+        return mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION ||
+            mode == AudioManager.MODE_RINGTONE
+    }
+
     private fun buildAudioAttributes(useAlarmStream: Boolean): AudioAttributes {
         return AudioAttributes.Builder()
             .setUsage(if (useAlarmStream) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA)
-            .setContentType(if (useAlarmStream) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC)
+            .setContentType(if (useAlarmStream) AudioAttributes.CONTENT_TYPE_SONIFICATION else AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
     }
 
     override fun requestFocus(useAlarmStream: Boolean, onFocusLost: () -> Unit): Boolean {
-        val am = audioManager ?: return false
+        val am = audioManager ?: return true
         val listener = AudioManager.OnAudioFocusChangeListener { change ->
-            if (change == AudioManager.AUDIOFOCUS_LOSS ||
-                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
-            ) {
+            // Do NOT abort Adhan or prayer alerts on transient notification/system ducks (AUDIOFOCUS_LOSS_TRANSIENT).
+            // Only stop on permanent AUDIOFOCUS_LOSS when another media/phone call takes permanent control.
+            if (change == AudioManager.AUDIOFOCUS_LOSS && !useAlarmStream) {
                 onFocusLost()
             }
         }
         focusListener = listener
 
         val attrs = buildAudioAttributes(useAlarmStream)
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(attrs)
-                .setOnAudioFocusChangeListener(listener)
-                .build()
-            focusRequest = req
-            am.requestAudioFocus(req)
+        val focusGain = if (useAlarmStream) {
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
         } else {
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus(
-                listener,
-                if (useAlarmStream) AudioManager.STREAM_ALARM else AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
-            )
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
         }
-        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        val result = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(focusGain)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(listener)
+                    .build()
+                focusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    listener,
+                    if (useAlarmStream) AudioManager.STREAM_ALARM else AudioManager.STREAM_MUSIC,
+                    focusGain
+                )
+            }
+        }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+
+        // Never drop a scheduled prayer alarm if the OS temporarily delays or denies focus
+        return if (useAlarmStream) true else (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
     }
 
     override fun abandonFocus() {
@@ -173,6 +190,71 @@ class PrayerAudioManager(
 
     @Volatile
     private var activeSequenceFinishedCallback: (() -> Unit)? = null
+
+    fun isPlayingPrayerAlert(): Boolean {
+        val phase = _playbackState.value.phase
+        return phase == AudioPlaybackPhase.PLAYING_ANNOUNCEMENT ||
+            phase == AudioPlaybackPhase.PLAYING_ADHAN ||
+            phase == AudioPlaybackPhase.PLAYING_POST_ADHAN_DUA
+    }
+
+    fun isDeviceSilentOrDnd(): Boolean = backend.isDeviceSilentOrDnd()
+
+    fun isDeviceInActiveCall(): Boolean = backend.isDeviceInActiveCall()
+
+    /**
+     * Plays a short bundled voice reminder clip gently on the Media stream:
+     * - Strictly refuses to interrupt an active prayer alert (Announcement / Adhan / Post-Adhan Dua).
+     * - Respects Silent/Vibrate mode and active voice calls (unless [bypassSilentCheck] is true for explicit user test).
+     * - Releases MediaPlayer and AudioFocus automatically on completion or error.
+     */
+    @Synchronized
+    fun playVoiceReminderClip(
+        track: AudioTrackEntry,
+        bypassSilentCheck: Boolean = false,
+        onFinished: (() -> Unit)? = null
+    ): Boolean {
+        if (!track.verified || isPlayingPrayerAlert() || backend.isDeviceInActiveCall()) {
+            onFinished?.invoke()
+            return false
+        }
+        if (!bypassSilentCheck && backend.isDeviceSilentOrDnd()) {
+            onFinished?.invoke()
+            return false
+        }
+        stop()
+        val session = ++activeSessionId
+        val granted = backend.requestFocus(useAlarmStream = false) { stop() }
+        if (!granted) {
+            onFinished?.invoke()
+            return false
+        }
+        activeSequenceFinishedCallback = onFinished
+        _playbackState.value = AudioPlaybackUiState(
+            phase = AudioPlaybackPhase.PLAYING_VOICE_REMINDER,
+            activeTrackId = track.id,
+            activeTrackLabel = track.displayName
+        )
+        backend.playTrack(
+            track = track,
+            useAlarmStream = false,
+            onComplete = {
+                synchronized(this) {
+                    if (activeSessionId == session) {
+                        finishCleanly()
+                    }
+                }
+            },
+            onError = { err ->
+                synchronized(this) {
+                    if (activeSessionId == session) {
+                        finishWithError(err)
+                    }
+                }
+            }
+        )
+        return true
+    }
 
     @Synchronized
     fun previewTrack(track: AudioTrackEntry) {

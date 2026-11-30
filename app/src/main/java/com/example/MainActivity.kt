@@ -27,7 +27,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             RafiqApp(
                 viewModel = viewModel,
-                initialPrayerId = deepLinkPrayerId.value
+                initialPrayerId = deepLinkPrayerId.value,
+                onConsumeInitialPrayerId = {
+                    deepLinkPrayerId.value = null
+                }
             )
         }
     }

@@ -70,6 +70,11 @@ class AudioManifestRepository(private val context: Context) {
         state
     }
 
+    companion object {
+        private val ALLOWED_AUDIO_EXTENSIONS = setOf("mp3", "ogg", "wav", "m4a", "aac")
+        const val MAX_IMPORT_AUDIO_BYTES = 25L * 1024L * 1024L // 25 MB safety limit
+    }
+
     suspend fun importLocalAudio(
         uri: Uri,
         displayName: String,
@@ -77,14 +82,34 @@ class AudioManifestRepository(private val context: Context) {
         targetPrayerId: String = ""
     ): Result<AudioTrackEntry> = withContext(Dispatchers.IO) {
         runCatching {
-            val originalName = queryFileName(uri) ?: "audio_${System.currentTimeMillis()}.mp3"
-            val ext = originalName.substringAfterLast('.', "mp3").lowercase()
-            val id = "${kind.id}_${UUID.randomUUID().toString().take(8)}"
-            val destFile = File(userAudioDir, "$id.$ext")
+            val rawName = queryFileName(uri) ?: "audio_${System.currentTimeMillis()}.mp3"
+            val sanitizedOriginalName = File(rawName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val ext = sanitizedOriginalName.substringAfterLast('.', "mp3").lowercase()
+            if (ext !in ALLOWED_AUDIO_EXTENSIONS) {
+                error("صيغة الملف غير مدعومة ($ext). الصيغ المسموحة: MP3, OGG, WAV, M4A, AAC")
+            }
 
+            val id = "${kind.id}_${UUID.randomUUID().toString().take(8)}"
+            val baseDirCanonical = userAudioDir.canonicalPath + File.separator
+            val destFile = File(userAudioDir, "$id.$ext")
+            if (!destFile.canonicalPath.startsWith(baseDirCanonical)) {
+                error("مسار الملف المستهدف خارج النطاق الآمن للتطبيق")
+            }
+
+            var copiedBytes = 0L
             context.contentResolver.openInputStream(uri)?.use { input ->
                 destFile.outputStream().use { output ->
-                    input.copyTo(output)
+                    val buffer = ByteArray(8 * 1024)
+                    var read: Int
+                    while (input.read(buffer).also { read = it } >= 0) {
+                        copiedBytes += read
+                        if (copiedBytes > MAX_IMPORT_AUDIO_BYTES) {
+                            output.close()
+                            destFile.delete()
+                            error("حجم الملف الصوتي يتجاوز الحد الأقصى المسموح به (25 ميجابايت)")
+                        }
+                        output.write(buffer, 0, read)
+                    }
                 }
             } ?: error("تعذر فتح الملف الصوتي المختار")
 
@@ -97,9 +122,9 @@ class AudioManifestRepository(private val context: Context) {
             val durationMs = probeDurationMs(destFile)
             val entry = AudioTrackEntry(
                 id = id,
-                displayName = displayName.trim().ifEmpty { originalName.substringBeforeLast('.') },
-                fileName = originalName,
-                path = destFile.absolutePath,
+                displayName = displayName.trim().ifEmpty { sanitizedOriginalName.substringBeforeLast('.') }.take(80),
+                fileName = sanitizedOriginalName,
+                path = destFile.canonicalPath,
                 storage = AudioSourceStorage.INTERNAL_FILE,
                 kind = kind,
                 targetPrayerId = targetPrayerId,
@@ -117,6 +142,7 @@ class AudioManifestRepository(private val context: Context) {
 
     suspend fun removeImportedAudio(trackId: String) = withContext(Dispatchers.IO) {
         if (!userManifestFile.exists()) return@withContext
+        val baseDirCanonical = userAudioDir.canonicalPath + File.separator
         val root = JSONObject(userManifestFile.readText())
         val filterArray: (String) -> JSONArray = { key ->
             val old = root.optJSONArray(key) ?: JSONArray()
@@ -125,7 +151,12 @@ class AudioManifestRepository(private val context: Context) {
                 val obj = old.optJSONObject(i) ?: continue
                 if (obj.optString("id") == trackId) {
                     val path = obj.optString("path")
-                    if (path.isNotBlank()) File(path).delete()
+                    if (path.isNotBlank()) {
+                        val candidate = File(path)
+                        if (runCatching { candidate.canonicalPath.startsWith(baseDirCanonical) }.getOrDefault(false)) {
+                            candidate.delete()
+                        }
+                    }
                 } else {
                     updated.put(obj)
                 }

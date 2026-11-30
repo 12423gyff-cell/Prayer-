@@ -20,7 +20,12 @@ class NotificationHelper(private val context: Context) {
 
     companion object {
         const val CHANNEL_FARD_ID = "rafiq_fard_alerts"
+        const val CHANNEL_TIME_ENTRY_SILENT_ID = "rafiq_time_entry_silent"
+        const val CHANNEL_IQAMAH_ID = "rafiq_iqamah_alerts"
+        const val CHANNEL_SUNRISE_ISHRAQ_ID = "rafiq_sunrise_ishraq"
         const val CHANNEL_SUNNAH_ID = "rafiq_sunnah_reminders"
+        const val CHANNEL_VOICE_REMINDER_ID = "rafiq_voice_reminders_quiet"
+        const val VOICE_REMINDER_NOTIFICATION_ID = 88_420
         const val EXTRA_PRAYER_ID = "extra_prayer_id"
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
         const val EXTRA_IS_FARD = "extra_is_fard"
@@ -47,6 +52,43 @@ class NotificationHelper(private val context: Context) {
         ).apply {
             description = context.getString(R.string.notification_channel_fard_desc)
             enableVibration(true)
+            setSound(null, null)
+            setShowBadge(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        val silentEntryChannel = NotificationChannel(
+            CHANNEL_TIME_ENTRY_SILENT_ID,
+            "دخول وقت الصلاة بدون صوت",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "إشعار هادئ عند دخول وقت الصلاة عندما يكون الصوت مكتوماً"
+            enableVibration(false)
+            setSound(null, null)
+            setShowBadge(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        val iqamahChannel = NotificationChannel(
+            CHANNEL_IQAMAH_ID,
+            "تنبيهات الإقامة",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "تنبيه عند اكتمال وقت انتظار الإقامة بعد الأذان"
+            enableVibration(true)
+            setSound(null, null)
+            setShowBadge(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        val sunriseIshraqChannel = NotificationChannel(
+            CHANNEL_SUNRISE_ISHRAQ_ID,
+            "تنبيهات الشروق وصلاة الإشراق",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "تنبيه وقت شروق الشمس ووقت صلاة الإشراق"
+            enableVibration(true)
+            setSound(null, null)
             setShowBadge(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
@@ -58,12 +100,29 @@ class NotificationHelper(private val context: Context) {
         ).apply {
             description = context.getString(R.string.notification_channel_sunnah_desc)
             enableVibration(true)
+            setSound(null, null)
             setShowBadge(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        val voiceReminderChannel = NotificationChannel(
+            CHANNEL_VOICE_REMINDER_ID,
+            "التذكير الصوتي الهادئ بالأذكار",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "إشعار صامت وعابر أثناء تشغيل مقطع ذكر قصير ويختفي تلقائياً فور انتهائه"
+            enableVibration(false)
+            setSound(null, null)
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+
         nm.createNotificationChannel(fardChannel)
+        nm.createNotificationChannel(silentEntryChannel)
+        nm.createNotificationChannel(iqamahChannel)
+        nm.createNotificationChannel(sunriseIshraqChannel)
         nm.createNotificationChannel(sunnahChannel)
+        nm.createNotificationChannel(voiceReminderChannel)
     }
 
     fun buildPrayerNotification(
@@ -80,7 +139,7 @@ class NotificationHelper(private val context: Context) {
         val status = PermissionStatusChecker.check(context)
 
         val alertIntent = Intent(context, PrayerAlertActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_PRAYER_ID, prayerId)
             putExtra(EXTRA_PRAYER_NAME, prayerName)
             putExtra(EXTRA_IS_FARD, isFard)
@@ -150,6 +209,25 @@ class NotificationHelper(private val context: Context) {
         }
 
         return builder.build()
+    }
+
+    /**
+     * Minimal, silent, button-free transient notification required only while Android's
+     * mediaPlayback ForegroundService plays a short bundled voice reminder clip in the background.
+     * Automatically removed the instant the short clip ends via STOP_FOREGROUND_REMOVE.
+     */
+    fun buildVoiceReminderTransientNotification(clipTitle: String): Notification {
+        ensureChannels()
+        return NotificationCompat.Builder(context, CHANNEL_VOICE_REMINDER_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("ذكر وتذكير")
+            .setContentText(clipTitle.ifBlank { "تشغيل تذكير صوتي قصير" })
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .build()
     }
 
     fun showBuiltNotification(notificationId: Int, notification: Notification) {

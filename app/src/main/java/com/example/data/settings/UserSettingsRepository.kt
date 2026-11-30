@@ -14,6 +14,9 @@ import com.example.domain.BuiltInCities
 import com.example.domain.CalculationMethod
 import com.example.domain.CityLocation
 import com.example.domain.HighLatitudeRule
+import com.example.domain.IqamahDurations
+import com.example.domain.LocationProfile
+import com.example.domain.LocationSource
 import com.example.domain.PrayerMinuteAdjustments
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.map
 private val Context.rafiqDataStore: DataStore<Preferences> by preferencesDataStore(name = "rafiq_settings")
 
 data class UserSettings(
+    val userName: String = "",
     val cityId: String = BuiltInCities.defaultCity.id,
     val cityName: String = BuiltInCities.defaultCity.nameAr,
     val countryName: String = BuiltInCities.defaultCity.countryAr,
@@ -29,11 +33,16 @@ data class UserSettings(
     val longitude: Double = BuiltInCities.defaultCity.longitude,
     val timeZoneId: String = BuiltInCities.defaultCity.timeZoneId,
     val useGpsLocation: Boolean = false,
+    val locationSource: LocationSource = LocationSource.CITY_DATABASE,
     val calculationMethod: CalculationMethod = CalculationMethod.UMM_AL_QURA,
     val asrMadhhab: AsrMadhhab = AsrMadhhab.STANDARD,
     val highLatitudeRule: HighLatitudeRule = HighLatitudeRule.AUTO_ANGLE_BASED,
     val ramadanIshaPlus30: Boolean = true,
     val adjustments: PrayerMinuteAdjustments = PrayerMinuteAdjustments(),
+    val ishraqOffsetMinutes: Int = 15,
+    val iqamahEnabled: Boolean = true,
+    val iqamahSoundEnabled: Boolean = true,
+    val iqamahDurations: IqamahDurations = IqamahDurations(),
     val selectedMuezzinId: String = "",
     val adhanEnabled: Boolean = true,
     val announcementsEnabled: Boolean = true,
@@ -42,12 +51,20 @@ data class UserSettings(
     val use24HourFormat: Boolean = false,
     val hijriAdjustmentDays: Int = 0,
     val darkThemeEnabled: Boolean = false,
-    val databaseSourceLabel: String = "القاعدة المدمجة المهيكلة"
+    val databaseSourceLabel: String = "القاعدة المدمجة المهيكلة",
+    val voiceRemindersEnabled: Boolean = false,
+    val voiceReminderIntervalMinutes: Int = 60,
+    val voiceReminderQuietHoursEnabled: Boolean = true,
+    val voiceReminderQuietStartHour: Int = 23,
+    val voiceReminderQuietEndHour: Int = 5,
+    val voiceReminderOnlyWhenScreenOn: Boolean = false,
+    val lastPlayedVoiceClipId: String = ""
 )
 
 class UserSettingsRepository(private val context: Context) {
 
     private object Keys {
+        val USER_NAME = stringPreferencesKey("user_name")
         val CITY_ID = stringPreferencesKey("city_id")
         val CITY_NAME = stringPreferencesKey("city_name")
         val COUNTRY_NAME = stringPreferencesKey("country_name")
@@ -55,6 +72,7 @@ class UserSettingsRepository(private val context: Context) {
         val LONGITUDE = doublePreferencesKey("longitude")
         val TIMEZONE_ID = stringPreferencesKey("timezone_id")
         val USE_GPS = booleanPreferencesKey("use_gps")
+        val LOCATION_SOURCE = stringPreferencesKey("location_source")
         val CALC_METHOD = stringPreferencesKey("calc_method")
         val ASR_MADHHAB = stringPreferencesKey("asr_madhhab")
         val HIGH_LATITUDE_RULE = stringPreferencesKey("high_latitude_rule")
@@ -65,6 +83,14 @@ class UserSettingsRepository(private val context: Context) {
         val ADJ_ASR = intPreferencesKey("adj_asr")
         val ADJ_MAGHRIB = intPreferencesKey("adj_maghrib")
         val ADJ_ISHA = intPreferencesKey("adj_isha")
+        val ISHRAQ_OFFSET_MINUTES = intPreferencesKey("ishraq_offset_minutes")
+        val IQAMAH_ENABLED = booleanPreferencesKey("iqamah_enabled")
+        val IQAMAH_SOUND_ENABLED = booleanPreferencesKey("iqamah_sound_enabled")
+        val IQAMAH_FAJR = intPreferencesKey("iqamah_fajr")
+        val IQAMAH_DHUHR = intPreferencesKey("iqamah_dhuhr")
+        val IQAMAH_ASR = intPreferencesKey("iqamah_asr")
+        val IQAMAH_MAGHRIB = intPreferencesKey("iqamah_maghrib")
+        val IQAMAH_ISHA = intPreferencesKey("iqamah_isha")
         val SELECTED_MUEZZIN_ID = stringPreferencesKey("selected_muezzin_id")
         val ADHAN_ENABLED = booleanPreferencesKey("adhan_enabled")
         val ANNOUNCEMENTS_ENABLED = booleanPreferencesKey("announcements_enabled")
@@ -74,18 +100,34 @@ class UserSettingsRepository(private val context: Context) {
         val HIJRI_ADJUSTMENT = intPreferencesKey("hijri_adjustment")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
         val DB_SOURCE_LABEL = stringPreferencesKey("db_source_label")
+        val VOICE_REMINDERS_ENABLED = booleanPreferencesKey("voice_reminders_enabled")
+        val VOICE_REMINDER_INTERVAL_MINUTES = intPreferencesKey("voice_reminder_interval_minutes")
+        val VOICE_REMINDER_QUIET_HOURS_ENABLED = booleanPreferencesKey("voice_reminder_quiet_hours_enabled")
+        val VOICE_REMINDER_QUIET_START_HOUR = intPreferencesKey("voice_reminder_quiet_start_hour")
+        val VOICE_REMINDER_QUIET_END_HOUR = intPreferencesKey("voice_reminder_quiet_end_hour")
+        val VOICE_REMINDER_ONLY_WHEN_SCREEN_ON = booleanPreferencesKey("voice_reminder_only_when_screen_on")
+        val LAST_PLAYED_VOICE_CLIP_ID = stringPreferencesKey("last_played_voice_clip_id")
     }
 
     val settingsFlow: Flow<UserSettings> = context.rafiqDataStore.data.map { prefs ->
         val defaultCity = BuiltInCities.defaultCity
+        val useGps = prefs[Keys.USE_GPS] ?: false
+        val savedSource = prefs[Keys.LOCATION_SOURCE]
+        val resolvedSource = when {
+            savedSource != null -> LocationSource.fromId(savedSource)
+            useGps -> LocationSource.GPS
+            else -> LocationSource.CITY_DATABASE
+        }
         UserSettings(
+            userName = prefs[Keys.USER_NAME]?.trim().orEmpty(),
             cityId = prefs[Keys.CITY_ID] ?: defaultCity.id,
             cityName = prefs[Keys.CITY_NAME] ?: defaultCity.nameAr,
             countryName = prefs[Keys.COUNTRY_NAME] ?: defaultCity.countryAr,
             latitude = prefs[Keys.LATITUDE] ?: defaultCity.latitude,
             longitude = prefs[Keys.LONGITUDE] ?: defaultCity.longitude,
             timeZoneId = prefs[Keys.TIMEZONE_ID] ?: defaultCity.timeZoneId,
-            useGpsLocation = prefs[Keys.USE_GPS] ?: false,
+            useGpsLocation = useGps,
+            locationSource = resolvedSource,
             calculationMethod = CalculationMethod.fromId(prefs[Keys.CALC_METHOD]),
             asrMadhhab = AsrMadhhab.fromId(prefs[Keys.ASR_MADHHAB]),
             highLatitudeRule = HighLatitudeRule.fromId(prefs[Keys.HIGH_LATITUDE_RULE]),
@@ -98,6 +140,16 @@ class UserSettingsRepository(private val context: Context) {
                 maghrib = prefs[Keys.ADJ_MAGHRIB] ?: 0,
                 isha = prefs[Keys.ADJ_ISHA] ?: 0
             ),
+            ishraqOffsetMinutes = (prefs[Keys.ISHRAQ_OFFSET_MINUTES] ?: 15).coerceIn(10, 45),
+            iqamahEnabled = prefs[Keys.IQAMAH_ENABLED] ?: true,
+            iqamahSoundEnabled = prefs[Keys.IQAMAH_SOUND_ENABLED] ?: true,
+            iqamahDurations = IqamahDurations(
+                fajrMinutes = (prefs[Keys.IQAMAH_FAJR] ?: 20).coerceIn(0, 120),
+                dhuhrMinutes = (prefs[Keys.IQAMAH_DHUHR] ?: 15).coerceIn(0, 120),
+                asrMinutes = (prefs[Keys.IQAMAH_ASR] ?: 15).coerceIn(0, 120),
+                maghribMinutes = (prefs[Keys.IQAMAH_MAGHRIB] ?: 10).coerceIn(0, 120),
+                ishaMinutes = (prefs[Keys.IQAMAH_ISHA] ?: 15).coerceIn(0, 120)
+            ),
             selectedMuezzinId = prefs[Keys.SELECTED_MUEZZIN_ID] ?: "",
             adhanEnabled = prefs[Keys.ADHAN_ENABLED] ?: true,
             announcementsEnabled = prefs[Keys.ANNOUNCEMENTS_ENABLED] ?: true,
@@ -106,11 +158,25 @@ class UserSettingsRepository(private val context: Context) {
             use24HourFormat = prefs[Keys.USE_24_HOUR] ?: false,
             hijriAdjustmentDays = (prefs[Keys.HIJRI_ADJUSTMENT] ?: 0).coerceIn(-2, 2),
             darkThemeEnabled = prefs[Keys.DARK_THEME] ?: false,
-            databaseSourceLabel = prefs[Keys.DB_SOURCE_LABEL] ?: "القاعدة المدمجة المهيكلة"
+            databaseSourceLabel = prefs[Keys.DB_SOURCE_LABEL] ?: "القاعدة المدمجة المهيكلة",
+            voiceRemindersEnabled = prefs[Keys.VOICE_REMINDERS_ENABLED] ?: false,
+            voiceReminderIntervalMinutes = (prefs[Keys.VOICE_REMINDER_INTERVAL_MINUTES] ?: 60).coerceIn(30, 360),
+            voiceReminderQuietHoursEnabled = prefs[Keys.VOICE_REMINDER_QUIET_HOURS_ENABLED] ?: true,
+            voiceReminderQuietStartHour = (prefs[Keys.VOICE_REMINDER_QUIET_START_HOUR] ?: 23).coerceIn(0, 23),
+            voiceReminderQuietEndHour = (prefs[Keys.VOICE_REMINDER_QUIET_END_HOUR] ?: 5).coerceIn(0, 23),
+            voiceReminderOnlyWhenScreenOn = prefs[Keys.VOICE_REMINDER_ONLY_WHEN_SCREEN_ON] ?: false,
+            lastPlayedVoiceClipId = prefs[Keys.LAST_PLAYED_VOICE_CLIP_ID].orEmpty()
         )
     }
 
     suspend fun getSettingsOnce(): UserSettings = settingsFlow.first()
+
+    suspend fun setUserName(name: String) {
+        val clean = name.trim().take(40)
+        context.rafiqDataStore.edit { prefs ->
+            prefs[Keys.USER_NAME] = clean
+        }
+    }
 
     suspend fun selectCity(city: CityLocation, fromGps: Boolean = false) {
         context.rafiqDataStore.edit { prefs ->
@@ -121,6 +187,7 @@ class UserSettingsRepository(private val context: Context) {
             prefs[Keys.LONGITUDE] = city.longitude
             prefs[Keys.TIMEZONE_ID] = city.timeZoneId
             prefs[Keys.USE_GPS] = fromGps
+            prefs[Keys.LOCATION_SOURCE] = if (fromGps) LocationSource.GPS.id else LocationSource.CITY_DATABASE.id
         }
     }
 
@@ -130,6 +197,7 @@ class UserSettingsRepository(private val context: Context) {
         nearestCity: CityLocation,
         timeZoneId: String
     ) {
+        if (!LocationProfile.isValidCoordinates(latitude, longitude)) return
         context.rafiqDataStore.edit { prefs ->
             prefs[Keys.CITY_ID] = "gps_${nearestCity.id}"
             prefs[Keys.CITY_NAME] = nearestCity.nameAr
@@ -138,7 +206,33 @@ class UserSettingsRepository(private val context: Context) {
             prefs[Keys.LONGITUDE] = longitude
             prefs[Keys.TIMEZONE_ID] = timeZoneId
             prefs[Keys.USE_GPS] = true
+            prefs[Keys.LOCATION_SOURCE] = LocationSource.GPS.id
         }
+    }
+
+    suspend fun setManualLocation(
+        nameAr: String,
+        countryAr: String,
+        latitude: Double,
+        longitude: Double,
+        timeZoneId: String
+    ): Boolean {
+        if (!LocationProfile.isValidCoordinates(latitude, longitude)) return false
+        val safeName = nameAr.trim().ifBlank { "موقع يدوي مخصص" }
+        val safeCountry = countryAr.trim().ifBlank { "إحداثيات عالمية" }
+        val safeTz = timeZoneId.trim().ifBlank { "UTC" }
+        val customId = "manual_${latitude}_${longitude}_$safeTz".replace("[^a-zA-Z0-9_.-]".toRegex(), "_")
+        context.rafiqDataStore.edit { prefs ->
+            prefs[Keys.CITY_ID] = customId
+            prefs[Keys.CITY_NAME] = safeName
+            prefs[Keys.COUNTRY_NAME] = safeCountry
+            prefs[Keys.LATITUDE] = latitude
+            prefs[Keys.LONGITUDE] = longitude
+            prefs[Keys.TIMEZONE_ID] = safeTz
+            prefs[Keys.USE_GPS] = false
+            prefs[Keys.LOCATION_SOURCE] = LocationSource.MANUAL.id
+        }
+        return true
     }
 
     suspend fun setCalculationMethod(method: CalculationMethod) {
@@ -165,6 +259,30 @@ class UserSettingsRepository(private val context: Context) {
             prefs[Keys.ADJ_ASR] = adjustments.asr.coerceIn(-30, 30)
             prefs[Keys.ADJ_MAGHRIB] = adjustments.maghrib.coerceIn(-30, 30)
             prefs[Keys.ADJ_ISHA] = adjustments.isha.coerceIn(-30, 30)
+        }
+    }
+
+    suspend fun setIshraqOffsetMinutes(minutes: Int) {
+        context.rafiqDataStore.edit { prefs ->
+            prefs[Keys.ISHRAQ_OFFSET_MINUTES] = minutes.coerceIn(10, 45)
+        }
+    }
+
+    suspend fun setIqamahEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.IQAMAH_ENABLED] = enabled }
+    }
+
+    suspend fun setIqamahSoundEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.IQAMAH_SOUND_ENABLED] = enabled }
+    }
+
+    suspend fun setIqamahDurations(durations: IqamahDurations) {
+        context.rafiqDataStore.edit { prefs ->
+            prefs[Keys.IQAMAH_FAJR] = durations.fajrMinutes.coerceIn(0, 120)
+            prefs[Keys.IQAMAH_DHUHR] = durations.dhuhrMinutes.coerceIn(0, 120)
+            prefs[Keys.IQAMAH_ASR] = durations.asrMinutes.coerceIn(0, 120)
+            prefs[Keys.IQAMAH_MAGHRIB] = durations.maghribMinutes.coerceIn(0, 120)
+            prefs[Keys.IQAMAH_ISHA] = durations.ishaMinutes.coerceIn(0, 120)
         }
     }
 
@@ -202,5 +320,34 @@ class UserSettingsRepository(private val context: Context) {
 
     suspend fun setDatabaseSourceLabel(label: String) {
         context.rafiqDataStore.edit { it[Keys.DB_SOURCE_LABEL] = label }
+    }
+
+    suspend fun setVoiceRemindersEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.VOICE_REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceReminderIntervalMinutes(minutes: Int) {
+        context.rafiqDataStore.edit {
+            it[Keys.VOICE_REMINDER_INTERVAL_MINUTES] = minutes.coerceIn(30, 360)
+        }
+    }
+
+    suspend fun setVoiceReminderQuietHoursEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.VOICE_REMINDER_QUIET_HOURS_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceReminderQuietHours(startHour: Int, endHour: Int) {
+        context.rafiqDataStore.edit { prefs ->
+            prefs[Keys.VOICE_REMINDER_QUIET_START_HOUR] = startHour.coerceIn(0, 23)
+            prefs[Keys.VOICE_REMINDER_QUIET_END_HOUR] = endHour.coerceIn(0, 23)
+        }
+    }
+
+    suspend fun setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.VOICE_REMINDER_ONLY_WHEN_SCREEN_ON] = onlyWhenScreenOn }
+    }
+
+    suspend fun setLastPlayedVoiceClipId(clipId: String) {
+        context.rafiqDataStore.edit { it[Keys.LAST_PLAYED_VOICE_CLIP_ID] = clipId }
     }
 }

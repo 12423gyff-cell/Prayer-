@@ -25,6 +25,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
             try {
                 app.container.prayerRepository.ensureSeededFromAssets()
                 app.container.reminderScheduler.rescheduleAll()
+                app.container.voiceReminderScheduler.reschedule()
             } finally {
                 pendingResult.finish()
             }

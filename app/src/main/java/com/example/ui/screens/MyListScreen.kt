@@ -54,8 +54,7 @@ import com.example.ui.MyListUiState
 import com.example.ui.components.PrayerCategoryCircleBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.StatusPillBadge
-import com.example.ui.theme.SoftMintCard
-import com.example.ui.theme.TealPrimary
+import com.example.ui.theme.rafiqColors
 
 @Composable
 fun MyListScreen(
@@ -150,14 +149,15 @@ fun MyListScreen(
                 }
             }
 
-            // Bottom "تفعيل المزيد من الصلوات" soft mint CTA card (matches 4th reference screen)
+            // Bottom "تفعيل المزيد من الصلوات" soft mint CTA card
             item(key = "enable_more_prayers_cta") {
+                val ext = MaterialTheme.rafiqColors
                 RafiqCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("mylist_add_more_button")
                         .clickable(onClick = onGoToLibrary),
-                    containerColor = SoftMintCard
+                    containerColor = ext.softAccentBg
                 ) {
                     Column(
                         modifier = Modifier
@@ -170,13 +170,13 @@ fun MyListScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(TealPrimary),
+                                .background(ext.solidActionBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = stringResource(R.string.enable_more_prayers),
-                                tint = Color.White
+                                tint = ext.solidActionContent
                             )
                         }
                         Text(
@@ -260,7 +260,7 @@ private fun MyListPrayerCard(
                 Text(
                     text = item.ruleSummary,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (state.isReminderEnabled) TealPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (state.isReminderEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

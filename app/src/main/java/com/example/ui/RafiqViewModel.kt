@@ -12,6 +12,10 @@ import com.example.audio.AudioKind
 import com.example.audio.AudioManifestState
 import com.example.audio.AudioPlaybackUiState
 import com.example.audio.AudioTrackEntry
+import com.example.audio.VoiceGuardBlockReason
+import com.example.audio.VoiceReminderCatalogState
+import com.example.audio.VoiceReminderClip
+import com.example.audio.VoiceReminderUiState
 import com.example.data.local.DatabaseMetaEntity
 import com.example.data.repository.PrayerWithUserState
 import com.example.data.settings.UserSettings
@@ -22,9 +26,15 @@ import com.example.domain.CityLocation
 import com.example.domain.DailyPrayerSchedule
 import com.example.domain.FardKey
 import com.example.domain.HighLatitudeRule
+import com.example.domain.IqamahDurations
+import com.example.domain.IqamahPhase
+import com.example.domain.IqamahUiState
+import com.example.domain.LocationProfile
+import com.example.domain.LocationSource
 import com.example.domain.NextPrayerInfo
 import com.example.domain.PrayerMinuteAdjustments
 import com.example.domain.ReminderRuleResolver
+import com.example.domain.VoiceReminderPolicy
 import com.example.domain.formatDateKey
 import com.example.scheduler.DevicePermissionStatus
 import com.example.scheduler.PermissionStatusChecker
@@ -42,6 +52,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 
 data class HomeFardRow(
@@ -55,9 +66,15 @@ data class HomeFardRow(
 )
 
 data class HomeUiState(
+    val userName: String = "",
     val cityName: String = BuiltInCities.defaultCity.nameAr,
     val countryName: String = BuiltInCities.defaultCity.countryAr,
     val useGps: Boolean = false,
+    val locationSource: LocationSource = LocationSource.CITY_DATABASE,
+    val locationSourceLabel: String = LocationSource.CITY_DATABASE.labelAr,
+    val timeZoneId: String = BuiltInCities.defaultCity.timeZoneId,
+    val latitude: Double = BuiltInCities.defaultCity.latitude,
+    val longitude: Double = BuiltInCities.defaultCity.longitude,
     val hijriDateText: String = "",
     val gregorianDateText: String = "",
     val currentTimeText: String = "",
@@ -67,9 +84,16 @@ data class HomeUiState(
     val nextPrayerIsTomorrow: Boolean = false,
     val countdownText: String = "00:00:00",
     val sunriseTimeText: String = "",
+    val ishraqTimeText: String = "",
+    val ishraqOffsetMinutes: Int = 15,
     val sunriseReminderEnabled: Boolean = false,
     val duhaWindowText: String = "",
+    val middleOfNightText: String = "",
     val lastThirdText: String = "",
+    val qiblaDegrees: Double = 0.0,
+    val qiblaDirectionText: String = "",
+    val iqamahState: IqamahUiState = IqamahUiState(),
+    val todaySchedule: DailyPrayerSchedule? = null,
     val fardRows: List<HomeFardRow> = emptyList(),
     val selectedMuezzinLabel: String = "",
     val hasVerifiedMuezzins: Boolean = false,
@@ -116,21 +140,27 @@ class RafiqViewModel(
     private val prayerRepo = container.prayerRepository
     private val settingsRepo = container.settingsRepository
     private val audioManifestRepo = container.audioManifestRepository
+    private val voiceReminderRepo = container.voiceReminderRepository
     private val audioManager = container.audioManager
     private val scheduler = container.reminderScheduler
+    private val voiceReminderScheduler = container.voiceReminderScheduler
 
     private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
-    private val _currentDateKey = MutableStateFlow(formatDateKey(Calendar.getInstance()))
+    private val _currentDateKey = MutableStateFlow(
+        formatDateKey(Calendar.getInstance(TimeZone.getTimeZone(BuiltInCities.defaultCity.timeZoneId)))
+    )
     private val _searchQuery = MutableStateFlow("")
     private val _selectedCategory = MutableStateFlow("all")
     private val _permissionStatus = MutableStateFlow(PermissionStatusChecker.check(container.appContext))
     private val _scheduledCount = MutableStateFlow(0)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private var lastTriggeredIqamahDedupKey: String = ""
 
     val messages: SharedFlow<String> = _messages.asSharedFlow()
     val permissionStatus: StateFlow<DevicePermissionStatus> = _permissionStatus.asStateFlow()
     val scheduledCount: StateFlow<Int> = _scheduledCount.asStateFlow()
     val audioManifest: StateFlow<AudioManifestState> = audioManifestRepo.manifestState
+    val voiceReminderCatalog: StateFlow<VoiceReminderCatalogState> = voiceReminderRepo.catalogState
     val audioPlayback: StateFlow<AudioPlaybackUiState> = audioManager.playbackState
     val databaseMeta: StateFlow<List<DatabaseMetaEntity>> = prayerRepo.allMeta
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -152,18 +182,30 @@ class RafiqViewModel(
         val tz = TimeZone.getTimeZone(settings.timeZoneId)
         val now = System.currentTimeMillis()
         val today = engine.calculateForMillis(
-            now, settings.latitude, settings.longitude, tz,
-            settings.calculationMethod, settings.asrMadhhab, settings.adjustments,
-            settings.highLatitudeRule, settings.ramadanIshaPlus30
+            epochMillis = now,
+            latitude = settings.latitude,
+            longitude = settings.longitude,
+            timeZone = tz,
+            method = settings.calculationMethod,
+            madhhab = settings.asrMadhhab,
+            adjustments = settings.adjustments,
+            highLatitudeRule = settings.highLatitudeRule,
+            ramadanIshaPlus30 = settings.ramadanIshaPlus30,
+            ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
+            locationId = settings.cityId
         )
-        val tomorrowCal = Calendar.getInstance(tz).apply {
-            timeInMillis = now
-            add(Calendar.DAY_OF_MONTH, 1)
-        }
-        val tomorrow = engine.calculateForMillis(
-            tomorrowCal.timeInMillis, settings.latitude, settings.longitude, tz,
-            settings.calculationMethod, settings.asrMadhhab, settings.adjustments,
-            settings.highLatitudeRule, settings.ramadanIshaPlus30
+        val tomorrow = engine.calculateNextLocalDaySchedule(
+            epochMillis = now,
+            latitude = settings.latitude,
+            longitude = settings.longitude,
+            timeZone = tz,
+            method = settings.calculationMethod,
+            madhhab = settings.asrMadhhab,
+            adjustments = settings.adjustments,
+            highLatitudeRule = settings.highLatitudeRule,
+            ramadanIshaPlus30 = settings.ramadanIshaPlus30,
+            ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
+            locationId = settings.cityId
         )
         ComputedSchedules(dateKey = dateKey, today = today, tomorrow = tomorrow, timeZone = tz)
     }.stateIn(
@@ -174,12 +216,30 @@ class RafiqViewModel(
             val tz = TimeZone.getTimeZone(s.timeZoneId)
             val now = System.currentTimeMillis()
             val today = engine.calculateForMillis(
-                now, s.latitude, s.longitude, tz, s.calculationMethod, s.asrMadhhab,
-                s.adjustments, s.highLatitudeRule, s.ramadanIshaPlus30
+                epochMillis = now,
+                latitude = s.latitude,
+                longitude = s.longitude,
+                timeZone = tz,
+                method = s.calculationMethod,
+                madhhab = s.asrMadhhab,
+                adjustments = s.adjustments,
+                highLatitudeRule = s.highLatitudeRule,
+                ramadanIshaPlus30 = s.ramadanIshaPlus30,
+                ishraqOffsetMinutes = s.ishraqOffsetMinutes,
+                locationId = s.cityId
             )
-            val tom = engine.calculateForMillis(
-                now + 86_400_000L, s.latitude, s.longitude, tz, s.calculationMethod, s.asrMadhhab,
-                s.adjustments, s.highLatitudeRule, s.ramadanIshaPlus30
+            val tom = engine.calculateNextLocalDaySchedule(
+                epochMillis = now,
+                latitude = s.latitude,
+                longitude = s.longitude,
+                timeZone = tz,
+                method = s.calculationMethod,
+                madhhab = s.asrMadhhab,
+                adjustments = s.adjustments,
+                highLatitudeRule = s.highLatitudeRule,
+                ramadanIshaPlus30 = s.ramadanIshaPlus30,
+                ishraqOffsetMinutes = s.ishraqOffsetMinutes,
+                locationId = s.cityId
             )
             ComputedSchedules(today.dateKey, today, tom, tz)
         }
@@ -217,13 +277,32 @@ class RafiqViewModel(
         }
 
         val sunriseStr = engine.formatTime(sched.today.sunriseMillis, tz, settings.use24HourFormat)
+        val ishraqStr = engine.formatTime(sched.today.ishraqMillis, tz, settings.use24HourFormat)
         val duhaStartStr = engine.formatTime(sched.today.duhaStartMillis, tz, settings.use24HourFormat)
         val duhaEndStr = engine.formatTime(sched.today.duhaEndMillis, tz, settings.use24HourFormat)
+        val middleNightStr = engine.formatTime(sched.today.middleOfNightMillis, tz, settings.use24HourFormat)
+        val lastThirdStr = engine.formatTime(sched.today.lastThirdOfNightMillis, tz, settings.use24HourFormat)
+
+        val iqamahState = engine.resolveIqamahState(
+            nowMillis = now,
+            today = sched.today,
+            iqamahDurations = settings.iqamahDurations,
+            iqamahEnabled = settings.iqamahEnabled
+        )
+
+        val qiblaDeg = sched.today.qiblaDirectionDegrees
+        val qiblaText = String.format(Locale.US, "%.1f° من الشمال الحقيقي", qiblaDeg)
 
         HomeUiState(
+            userName = settings.userName,
             cityName = settings.cityName,
             countryName = settings.countryName,
             useGps = settings.useGpsLocation,
+            locationSource = settings.locationSource,
+            locationSourceLabel = settings.locationSource.labelAr,
+            timeZoneId = settings.timeZoneId,
+            latitude = settings.latitude,
+            longitude = settings.longitude,
             hijriDateText = engine.formatHijriArabicDate(now, tz, settings.hijriAdjustmentDays),
             gregorianDateText = engine.formatGregorianArabicDate(now, tz),
             currentTimeText = engine.formatTime(now, tz, settings.use24HourFormat),
@@ -233,15 +312,75 @@ class RafiqViewModel(
             nextPrayerIsTomorrow = next.isTomorrow,
             countdownText = engine.formatCountdown(next.triggerTimeMillis, now),
             sunriseTimeText = sunriseStr,
+            ishraqTimeText = ishraqStr,
+            ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
             sunriseReminderEnabled = settings.sunriseReminderEnabled,
             duhaWindowText = "$duhaStartStr – $duhaEndStr",
-            lastThirdText = engine.formatTime(sched.today.lastThirdOfNightMillis, tz, settings.use24HourFormat),
+            middleOfNightText = middleNightStr,
+            lastThirdText = lastThirdStr,
+            qiblaDegrees = qiblaDeg,
+            qiblaDirectionText = qiblaText,
+            iqamahState = iqamahState,
+            todaySchedule = sched.today,
             fardRows = fardRows,
             selectedMuezzinLabel = muezzinLabel,
             hasVerifiedMuezzins = manifest.muezzins.isNotEmpty(),
             calculationMethodLabel = settings.calculationMethod.labelAr
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    val voiceReminderUiState: StateFlow<VoiceReminderUiState> = combine(
+        userSettings,
+        computedSchedules,
+        voiceReminderCatalog,
+        voiceReminderScheduler.nextTriggerMillis,
+        _nowMillis
+    ) { settings, sched, catalog, scheduledMs, now ->
+        val guardEval = VoiceReminderPolicy.evaluateTimeGuard(
+            epochMillis = now,
+            todaySchedule = sched.today,
+            tomorrowSchedule = sched.tomorrow,
+            timeZone = sched.timeZone,
+            quietHoursEnabled = settings.voiceReminderQuietHoursEnabled,
+            quietStartHour = settings.voiceReminderQuietStartHour,
+            quietEndHour = settings.voiceReminderQuietEndHour
+        )
+        val effectiveNextMs = if (settings.voiceRemindersEnabled) {
+            if (scheduledMs > now) {
+                scheduledMs
+            } else {
+                VoiceReminderPolicy.computeNextSafeTriggerMillis(
+                    nowMillis = now,
+                    intervalMinutes = settings.voiceReminderIntervalMinutes,
+                    todaySchedule = sched.today,
+                    tomorrowSchedule = sched.tomorrow,
+                    timeZone = sched.timeZone,
+                    quietHoursEnabled = settings.voiceReminderQuietHoursEnabled,
+                    quietStartHour = settings.voiceReminderQuietStartHour,
+                    quietEndHour = settings.voiceReminderQuietEndHour
+                )
+            }
+        } else {
+            0L
+        }
+        val nextText = if (effectiveNextMs > 0L) {
+            engine.formatTime(effectiveNextMs, sched.timeZone, settings.use24HourFormat)
+        } else {
+            ""
+        }
+        VoiceReminderUiState(
+            enabled = settings.voiceRemindersEnabled,
+            intervalMinutes = settings.voiceReminderIntervalMinutes,
+            quietHoursEnabled = settings.voiceReminderQuietHoursEnabled,
+            quietStartHour = settings.voiceReminderQuietStartHour,
+            quietEndHour = settings.voiceReminderQuietEndHour,
+            onlyWhenScreenOn = settings.voiceReminderOnlyWhenScreenOn,
+            catalog = catalog,
+            currentGuardStatus = guardEval,
+            nextSafeTriggerText = nextText,
+            nextSafeTriggerMillis = effectiveNextMs
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VoiceReminderUiState())
 
     private val searchedPrayers: StateFlow<List<PrayerWithUserState>> = _searchQuery
         .flatMapLatest { q -> prayerRepo.searchPrayersWithState(q) }
@@ -313,8 +452,10 @@ class RafiqViewModel(
         viewModelScope.launch {
             prayerRepo.ensureSeededFromAssets()
             audioManifestRepo.refresh()
+            voiceReminderRepo.refresh()
             val report = scheduler.rescheduleAll()
             _scheduledCount.value = report.scheduledCount
+            voiceReminderScheduler.reschedule()
         }
         startLightweightClockTicker()
     }
@@ -324,10 +465,36 @@ class RafiqViewModel(
             while (isActive) {
                 val now = System.currentTimeMillis()
                 _nowMillis.value = now
-                val tz = TimeZone.getTimeZone(userSettings.value.timeZoneId)
+                val currentSettings = userSettings.value
+                val tz = TimeZone.getTimeZone(currentSettings.timeZoneId)
                 val todayKey = formatDateKey(Calendar.getInstance(tz).apply { timeInMillis = now })
                 if (todayKey != _currentDateKey.value) {
                     _currentDateKey.value = todayKey
+                }
+
+                // Trigger Iqamah completion sound outside pure Flow combine transformation (once per dedupKey)
+                val iqamah = homeUiState.value.iqamahState
+                if (iqamah.phase == IqamahPhase.IQAMAH_TIME_REACHED &&
+                    currentSettings.iqamahSoundEnabled &&
+                    iqamah.dedupKey.isNotBlank() &&
+                    iqamah.dedupKey != lastTriggeredIqamahDedupKey &&
+                    !audioManager.isPlayingPrayerAlert()
+                ) {
+                    lastTriggeredIqamahDedupKey = iqamah.dedupKey
+                    val manifest = audioManifest.value
+                    val iqamahTrack = manifest.announcements.firstOrNull { it.id == "ann_general_sunnah" }
+                        ?: manifest.announcements.firstOrNull()
+                    if (iqamahTrack != null) {
+                        audioManager.playPrayerAlertSequence(
+                            isFard = false,
+                            announcementsEnabled = true,
+                            adhanEnabled = false,
+                            postAdhanDuaEnabled = false,
+                            announcementTrack = iqamahTrack,
+                            adhanTrack = null,
+                            postAdhanDuaTrack = null
+                        )
+                    }
                 }
                 delay(1_000L)
             }
@@ -393,11 +560,41 @@ class RafiqViewModel(
         }
     }
 
+    fun setUserName(name: String) {
+        viewModelScope.launch {
+            val clean = name.trim()
+            settingsRepo.setUserName(clean)
+            if (clean.isNotBlank()) {
+                _messages.tryEmit("مرحباً يا $clean — تم حفظ اسمك في ذاكرة التطبيق")
+            }
+        }
+    }
+
     fun selectCity(city: CityLocation) {
         viewModelScope.launch {
             settingsRepo.selectCity(city, fromGps = false)
             rescheduleInternal()
-            _messages.tryEmit("تم تحديث المدينة إلى ${city.nameAr}")
+            _messages.tryEmit("تم تحديث المدينة إلى ${city.nameAr} (${city.timeZoneId})")
+        }
+    }
+
+    fun setManualLocation(
+        nameAr: String,
+        countryAr: String,
+        latitude: Double,
+        longitude: Double,
+        timeZoneId: String
+    ) {
+        viewModelScope.launch {
+            if (!LocationProfile.isValidCoordinates(latitude, longitude)) {
+                _messages.tryEmit("إحداثيات غير صالحة: يجب أن يكون خط العرض بين -90 و 90 وخط الطول بين -180 و 180")
+                return@launch
+            }
+            val ok = settingsRepo.setManualLocation(nameAr, countryAr, latitude, longitude, timeZoneId)
+            if (ok) {
+                rescheduleInternal()
+                _messages.tryEmit("تم تثبيت الموقع اليدوي ($nameAr) والمنطقة الزمنية ($timeZoneId)")
+            }
         }
     }
 
@@ -407,7 +604,7 @@ class RafiqViewModel(
             val status = PermissionStatusChecker.check(container.appContext)
             _permissionStatus.value = status
             if (!status.hasCoarseLocation) {
-                _messages.tryEmit("لم يُمنح إذن الموقع؛ تم الإبقاء على المدينة المحفوظة")
+                _messages.tryEmit("لم يُمنح إذن الموقع؛ تم الإبقاء على الموقع المحفوظ")
                 return@launch
             }
             val lm = container.appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
@@ -419,7 +616,7 @@ class RafiqViewModel(
                     bestLoc = loc
                 }
             }
-            if (bestLoc != null) {
+            if (bestLoc != null && LocationProfile.isValidCoordinates(bestLoc.latitude, bestLoc.longitude)) {
                 val nearest = BuiltInCities.findNearest(bestLoc.latitude, bestLoc.longitude)
                 val deviceTz = TimeZone.getDefault().id
                 settingsRepo.setGpsCoordinates(
@@ -429,9 +626,9 @@ class RafiqViewModel(
                     timeZoneId = deviceTz
                 )
                 rescheduleInternal()
-                _messages.tryEmit("تم تحديث الموقع تلقائياً (أقرب مدينة: ${nearest.nameAr})")
+                _messages.tryEmit("تم تحديث الموقع عبر GPS (أقرب مدينة: ${nearest.nameAr})")
             } else {
-                _messages.tryEmit("تعذر تحديد الإحداثيات حالياً؛ تم الإبقاء على المدينة المحفوظة")
+                _messages.tryEmit("تعذر قراءة إحداثيات GPS حالياً؛ تم الإبقاء على الموقع المحفوظ")
             }
         }
     }
@@ -457,6 +654,49 @@ class RafiqViewModel(
             settingsRepo.setMinuteAdjustments(adjustments)
             rescheduleInternal()
             _messages.tryEmit("تم حفظ فروق الدقائق وتحديث المواقيت")
+        }
+    }
+
+    fun setIshraqOffsetMinutes(minutes: Int) {
+        viewModelScope.launch {
+            settingsRepo.setIshraqOffsetMinutes(minutes)
+            rescheduleInternal()
+            _messages.tryEmit("تم ضبط وقت صلاة الإشراق بعد الشروق بـ $minutes دقيقة")
+        }
+    }
+
+    fun setIqamahEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setIqamahEnabled(enabled)
+            _messages.tryEmit(if (enabled) "تم تفعيل شريط العد التنازلي للإقامة" else "تم إيقاف شريط الإقامة")
+        }
+    }
+
+    fun setIqamahSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setIqamahSoundEnabled(enabled)
+            _messages.tryEmit(
+                if (enabled) "تم تفعيل صوت (حان الآن موعد إقامة الصلاة) عند اكتمال الانتظار"
+                else "تم إيقاف صوت تنبيه الإقامة"
+            )
+        }
+    }
+
+    fun setIqamahDurations(durations: IqamahDurations) {
+        viewModelScope.launch {
+            settingsRepo.setIqamahDurations(durations)
+            _messages.tryEmit("تم حفظ مدد انتظار الإقامة للصلوات الخمس")
+        }
+    }
+
+    fun previewIqamahSound() {
+        val track = audioManifest.value.announcements.firstOrNull { it.id == "ann_general_sunnah" }
+            ?: audioManifest.value.announcements.firstOrNull()
+        if (track != null) {
+            audioManager.previewTrack(track)
+            _messages.tryEmit("جارٍ معاينة صوت تنبيه الإقامة: ${track.displayName}")
+        } else {
+            _messages.tryEmit("ملف صوت الإقامة غير متوفر")
         }
     }
 
@@ -521,13 +761,113 @@ class RafiqViewModel(
             settingsRepo.setSunriseReminderEnabled(enabled)
             rescheduleInternal()
             _messages.tryEmit(
-                if (enabled) "تم تفعيل تنبيه وقت الشروق" else "تم إيقاف تنبيه وقت الشروق"
+                if (enabled) "تم تفعيل تنبيه وقت صلاة الإشراق" else "تم إيقاف تنبيه صلاة الإشراق"
             )
         }
     }
 
     fun previewAudio(track: AudioTrackEntry) {
         audioManager.previewTrack(track)
+    }
+
+    fun previewVoiceReminderClip(clip: VoiceReminderClip) {
+        audioManager.previewTrack(clip.toAudioTrackEntry())
+    }
+
+    fun setVoiceRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setVoiceRemindersEnabled(enabled)
+            val nextMs = voiceReminderScheduler.reschedule()
+            if (enabled) {
+                val settings = settingsRepo.getSettingsOnce()
+                val tz = TimeZone.getTimeZone(settings.timeZoneId)
+                val formatted = if (nextMs > 0L) engine.formatTime(nextMs, tz, settings.use24HourFormat) else ""
+                _messages.tryEmit(
+                    if (formatted.isNotBlank()) {
+                        "تم تفعيل التذكير الصوتي التلقائي (الموعد الآمن القادم: $formatted)"
+                    } else {
+                        "تم تفعيل التذكير الصوتي التلقائي"
+                    }
+                )
+            } else {
+                _messages.tryEmit("تم إيقاف التذكير الصوتي التلقائي وإلغاء مواعيده")
+            }
+        }
+    }
+
+    fun setVoiceReminderIntervalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            settingsRepo.setVoiceReminderIntervalMinutes(minutes)
+            voiceReminderScheduler.reschedule()
+            val label = when (minutes) {
+                60 -> "كل ساعة"
+                120 -> "كل ساعتين"
+                180 -> "كل 3 ساعات"
+                else -> "كل $minutes دقيقة"
+            }
+            _messages.tryEmit("تم تحديث وتيرة التذكير الصوتي إلى: $label")
+        }
+    }
+
+    fun setVoiceReminderQuietHoursEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setVoiceReminderQuietHoursEnabled(enabled)
+            voiceReminderScheduler.reschedule()
+            _messages.tryEmit(
+                if (enabled) "تم تفعيل فترة الهدوء الليلي" else "تم إيقاف فترة الهدوء الليلي"
+            )
+        }
+    }
+
+    fun setVoiceReminderQuietHours(startHour: Int, endHour: Int) {
+        viewModelScope.launch {
+            settingsRepo.setVoiceReminderQuietHours(startHour, endHour)
+            voiceReminderScheduler.reschedule()
+            _messages.tryEmit(
+                "تم ضبط الهدوء الليلي من ${VoiceReminderPolicy.formatArabicHour(startHour)} حتى ${VoiceReminderPolicy.formatArabicHour(endHour)}"
+            )
+        }
+    }
+
+    fun setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn)
+            _messages.tryEmit(
+                if (onlyWhenScreenOn) "سيعمل التذكير الصوتي فقط أثناء استخدام الهاتف"
+                else "سيعمل التذكير الصوتي بالخلفية مع احترام الوضع الصامت"
+            )
+        }
+    }
+
+    fun testVoiceReminderNow() {
+        viewModelScope.launch {
+            val catalog = voiceReminderRepo.refresh()
+            val guardState = voiceReminderUiState.value.currentGuardStatus
+            if (!catalog.hasVerifiedClips) {
+                val guardInfo = when (guardState.reason) {
+                    VoiceGuardBlockReason.PRAYER_GUARD_WINDOW ->
+                        "حارس الصلاة نشط الآن (${guardState.blockingPrayerNameAr})"
+                    VoiceGuardBlockReason.NIGHT_QUIET_HOURS ->
+                        "فترة الهدوء الليلي نشطة الآن"
+                    else ->
+                        "الوقت الحالي آمن للتشغيل"
+                }
+                _messages.tryEmit("النظام جاهز ($guardInfo) — أرسل تسجيلاتك الصوتية ليتم دمجها وتشغيلها تلقائياً")
+                return@launch
+            }
+            val settings = settingsRepo.getSettingsOnce()
+            val clip = voiceReminderRepo.pickNextClip(settings.lastPlayedVoiceClipId) ?: return@launch
+            settingsRepo.setLastPlayedVoiceClipId(clip.id)
+            val played = audioManager.playVoiceReminderClip(
+                track = clip.toAudioTrackEntry(),
+                bypassSilentCheck = true
+            )
+            if (played) {
+                _messages.tryEmit("جارٍ تشغيل التذكير الصوتي: ${clip.titleAr}")
+            } else {
+                _messages.tryEmit("تعذر تشغيل التجربة حالياً (قد يكون الأذان أو مكالمة قيد التشغيل)")
+            }
+        }
     }
 
     fun stopAudio() {
@@ -562,9 +902,14 @@ class RafiqViewModel(
     fun importCustomDatabaseFromUri(uri: Uri) {
         viewModelScope.launch {
             runCatching {
-                val jsonText = container.appContext.contentResolver.openInputStream(uri)
-                    ?.bufferedReader()?.use { it.readText() }
-                    ?: error("تعذر قراءة الملف المختار")
+                val maxJsonBytes = 5 * 1024 * 1024 // 5 MB safety limit
+                val jsonText = container.appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readBytes()
+                    if (bytes.size > maxJsonBytes) {
+                        error("حجم ملف JSON يتجاوز الحد الأقصى المسموح به (5 ميجابايت)")
+                    }
+                    bytes.toString(Charsets.UTF_8)
+                } ?: error("تعذر قراءة الملف المختار")
                 val report = prayerRepo.importFromJsonString(jsonText, seedInitialDefaults = false)
                 settingsRepo.setDatabaseSourceLabel("قاعدة مخصصة مستوردة (${report.recordCount} سجل)")
                 rescheduleInternal()
@@ -609,6 +954,7 @@ class RafiqViewModel(
 
     private suspend fun rescheduleInternal() = scheduler.rescheduleAll().also {
         _scheduledCount.value = it.scheduledCount
+        voiceReminderScheduler.reschedule()
     }
 
     private fun resolveDisplayTimeForPrayer(

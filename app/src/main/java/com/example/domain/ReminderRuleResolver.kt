@@ -138,7 +138,8 @@ object ReminderRuleResolver {
         adjustments: PrayerMinuteAdjustments,
         use24Hour: Boolean,
         highLatitudeRule: HighLatitudeRule = HighLatitudeRule.AUTO_ANGLE_BASED,
-        ramadanIshaPlus30: Boolean = true
+        ramadanIshaPlus30: Boolean = true,
+        ishraqOffsetMinutes: Int = 15
     ): ResolvedReminderTrigger? {
         if (!state.isReminderEnabled || record.scheduleCapability == "NONE") return null
         if (state.reminderRuleType == RULE_MANUAL_ONLY) return null
@@ -148,11 +149,11 @@ object ReminderRuleResolver {
 
         val todaySchedule = engine.calculateForMillis(
             todayCal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
-            highLatitudeRule, ramadanIshaPlus30
+            highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
         )
         val tomorrowSchedule = engine.calculateForMillis(
             tomorrowCal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
-            highLatitudeRule, ramadanIshaPlus30
+            highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
         )
 
         val ruleSummary = describeRule(record, state, engine, todaySchedule, timeZone, use24Hour)
@@ -193,7 +194,7 @@ object ReminderRuleResolver {
                 val yesterdayCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -1) }
                 val yesterdaySchedule = engine.calculateForMillis(
                     yesterdayCal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
-                    highLatitudeRule, ramadanIshaPlus30
+                    highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
                 )
                 when {
                     yesterdaySchedule.lastThirdOfNightMillis > nowMillis + 5_000L -> {
@@ -215,7 +216,7 @@ object ReminderRuleResolver {
                 fridayCal.add(Calendar.DAY_OF_MONTH, daysUntilFriday)
                 var fridaySchedule = engine.calculateForMillis(
                     fridayCal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
-                    highLatitudeRule, ramadanIshaPlus30
+                    highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
                 )
                 val offsetMs = (if (state.offsetMinutes >= 0) -60 else state.offsetMinutes) * 60_000L
                 var target = fridaySchedule.dhuhrMillis + offsetMs
@@ -223,7 +224,7 @@ object ReminderRuleResolver {
                     fridayCal.add(Calendar.DAY_OF_MONTH, 7)
                     fridaySchedule = engine.calculateForMillis(
                         fridayCal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
-                        highLatitudeRule, ramadanIshaPlus30
+                        highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
                     )
                     target = fridaySchedule.dhuhrMillis + offsetMs
                 }

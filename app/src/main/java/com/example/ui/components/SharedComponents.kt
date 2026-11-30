@@ -25,13 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldSoftContainer
-import com.example.ui.theme.NeutralBadgeBg
-import com.example.ui.theme.SoftMintCard
-import com.example.ui.theme.TealPrimary
-import com.example.ui.theme.WarningBadgeBg
-import com.example.ui.theme.WarningBadgeText
+import com.example.ui.theme.rafiqColors
 
 @Composable
 fun RafiqCard(
@@ -65,11 +59,12 @@ fun PrayerCategoryCircleBadge(
     size: Dp = 44.dp,
     modifier: Modifier = Modifier
 ) {
+    val ext = MaterialTheme.rafiqColors
     Surface(
         modifier = modifier.size(size),
         shape = CircleShape,
-        color = SoftMintCard,
-        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f))
+        color = ext.softAccentBg,
+        border = BorderStroke(1.dp, ext.goldAccent.copy(alpha = 0.45f))
     ) {
         Image(
             painter = painterResource(prayerCategoryDrawableRes(category, prayerId)),
@@ -88,12 +83,12 @@ fun StatusPillBadge(
     tone: String,
     modifier: Modifier = Modifier
 ) {
+    val ext = MaterialTheme.rafiqColors
     val (bg, fg) = when (tone) {
-        "fard_ayn", "fard_kifayah", "primary" -> GoldSoftContainer to Color(0xFF8C6214)
-        "sunnah_muakkadah", "gold" -> GoldSoftContainer to GoldAccent
-        "sunnah_ghayr_muakkadah", "nafilah", "soft" -> SoftMintCard to TealPrimary
-        "disputed", "warning" -> WarningBadgeBg to WarningBadgeText
-        else -> NeutralBadgeBg to MaterialTheme.colorScheme.onSurfaceVariant
+        "fard_ayn", "fard_kifayah", "primary", "sunnah_muakkadah", "gold" -> ext.goldSoftBg to ext.goldSoftText
+        "sunnah_ghayr_muakkadah", "nafilah", "soft" -> ext.softAccentBg to ext.softAccentText
+        "disputed", "warning" -> ext.warningBg to ext.warningText
+        else -> ext.neutralBadgeBg to ext.neutralBadgeText
     }
     Surface(
         modifier = modifier,

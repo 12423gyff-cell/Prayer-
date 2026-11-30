@@ -1,7 +1,7 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "status": "verified_real_audio_assets",
-  "note": "تم استخراج ومعايرة الصوت (-14 LUFS) والتحقق من كل ملف فعلياً من الأرشيفين المرفقين، مع استبعاد الملفين المفقودين والنسخ المكررة.",
+  "note": "مكتبة المؤذنين مرتّبة حسب الشهرة وجمال الصوت (بعد حذف الأذانين التركيين وإضافة المؤذنين الأربعة وتحديث تسجيل أحمد الكردي)، مع دمج أصوات نداءات السنن والنوافل والشروق الجديدة بصوت رزين.",
   "muezzins": [
     {
       "id": "muezzin_abdulbasit",
@@ -11,7 +11,17 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 200803,
-      "file_size_bytes": 1606770
+      "file_size_bytes": 3213405
+    },
+    {
+      "id": "muezzin_abdulbasit_fajr_egypt",
+      "display_name": "عبدالباسط عبدالصمد (أذان الفجر — مصر)",
+      "file_name": "adhan_abdulbasit_fajr_egypt.mp3",
+      "path": "audio/adhan/adhan_abdulbasit_fajr_egypt.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 293486,
+      "file_size_bytes": 4699828
     },
     {
       "id": "muezzin_abdulbasit_fajr",
@@ -21,27 +31,37 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 293486,
-      "file_size_bytes": 3595282
-    },
-    {
-      "id": "muezzin_alafasy_fajr_1",
-      "display_name": "مشاري بن راشد العفاسي (الفجر 1)",
-      "file_name": "adhan_alafasy_fajr_1.mp3",
-      "path": "audio/adhan/adhan_alafasy_fajr_1.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 187324,
-      "file_size_bytes": 2248348
+      "file_size_bytes": 4769328
     },
     {
       "id": "muezzin_alafasy_2",
-      "display_name": "مشاري بن راشد العفاسي (الأذان 2)",
+      "display_name": "مشاري بن راشد العفاسي",
       "file_name": "adhan_alafasy_2.mp3",
       "path": "audio/adhan/adhan_alafasy_2.mp3",
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 257202,
-      "file_size_bytes": 3159730
+      "file_size_bytes": 4188640
+    },
+    {
+      "id": "muezzin_alafasy_fajr_1",
+      "display_name": "مشاري بن راشد العفاسي (أذان الفجر)",
+      "file_name": "adhan_alafasy_fajr_1.mp3",
+      "path": "audio/adhan/adhan_alafasy_fajr_1.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 187324,
+      "file_size_bytes": 2997748
+    },
+    {
+      "id": "muezzin_ahmad_alnafees",
+      "display_name": "أحمد النفيس",
+      "file_name": "adhan_ahmad_alnafees.mp3",
+      "path": "audio/adhan/adhan_ahmad_alnafees.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 212828,
+      "file_size_bytes": 3409337
     },
     {
       "id": "muezzin_husary",
@@ -51,7 +71,7 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 127478,
-      "file_size_bytes": 1020159
+      "file_size_bytes": 2040188
     },
     {
       "id": "muezzin_rifaat",
@@ -61,27 +81,27 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 203703,
-      "file_size_bytes": 1629946
+      "file_size_bytes": 3259778
     },
     {
-      "id": "muezzin_shuaisha",
-      "display_name": "أبو العينين شعيشع",
-      "file_name": "adhan_shuaisha.mp3",
-      "path": "audio/adhan/adhan_shuaisha.mp3",
+      "id": "muezzin_ahmed_alkourdi",
+      "display_name": "أحمد الكردي",
+      "file_name": "adhan_ahmed_alkourdi.mp3",
+      "path": "audio/adhan/adhan_ahmed_alkourdi.mp3",
       "type": "adhan",
       "format": "mp3",
-      "duration_ms": 236513,
-      "file_size_bytes": 1892444
+      "duration_ms": 197486,
+      "file_size_bytes": 3164421
     },
     {
-      "id": "muezzin_naina",
-      "display_name": "أحمد نعينع",
-      "file_name": "adhan_naina.mp3",
-      "path": "audio/adhan/adhan_naina.mp3",
+      "id": "muezzin_fares_abdulghane",
+      "display_name": "فارس عبد الغني",
+      "file_name": "adhan_fares_abdulghane.mp3",
+      "path": "audio/adhan/adhan_fares_abdulghane.mp3",
       "type": "adhan",
       "format": "mp3",
-      "duration_ms": 210103,
-      "file_size_bytes": 1681150
+      "duration_ms": 260075,
+      "file_size_bytes": 4165188
     },
     {
       "id": "muezzin_albanna",
@@ -91,7 +111,27 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 166008,
-      "file_size_bytes": 1328398
+      "file_size_bytes": 2656672
+    },
+    {
+      "id": "muezzin_naina",
+      "display_name": "أحمد نعينع",
+      "file_name": "adhan_naina.mp3",
+      "path": "audio/adhan/adhan_naina.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 210103,
+      "file_size_bytes": 3362182
+    },
+    {
+      "id": "muezzin_shuaisha",
+      "display_name": "أبو العينين شعيشع",
+      "file_name": "adhan_shuaisha.mp3",
+      "path": "audio/adhan/adhan_shuaisha.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 236513,
+      "file_size_bytes": 3784754
     },
     {
       "id": "muezzin_almujallad_1",
@@ -101,7 +141,7 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 221910,
-      "file_size_bytes": 2786745
+      "file_size_bytes": 3674490
     },
     {
       "id": "muezzin_almujallad_2",
@@ -111,7 +151,7 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 192470,
-      "file_size_bytes": 2734319
+      "file_size_bytes": 3504304
     },
     {
       "id": "muezzin_aldamardash",
@@ -121,17 +161,7 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 176065,
-      "file_size_bytes": 2113228
-    },
-    {
-      "id": "muezzin_ahmed_alkourdi",
-      "display_name": "أحمد الكردي",
-      "file_name": "adhan_ahmed_alkourdi.mp3",
-      "path": "audio/adhan/adhan_ahmed_alkourdi.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 197512,
-      "file_size_bytes": 2374104
+      "file_size_bytes": 2817592
     },
     {
       "id": "muezzin_ahmed_alhaddad",
@@ -141,87 +171,7 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 154619,
-      "file_size_bytes": 1859298
-    },
-    {
-      "id": "muezzin_dubai",
-      "display_name": "أذان دبي",
-      "file_name": "adhan_dubai.mp3",
-      "path": "audio/adhan/adhan_dubai.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 235624,
-      "file_size_bytes": 1885321
-    },
-    {
-      "id": "muezzin_ajman",
-      "display_name": "أذان عجمان",
-      "file_name": "adhan_ajman.mp3",
-      "path": "audio/adhan/adhan_ajman.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 139860,
-      "file_size_bytes": 1119208
-    },
-    {
-      "id": "muezzin_kuwait",
-      "display_name": "أذان الكويت",
-      "file_name": "adhan_kuwait.mp3",
-      "path": "audio/adhan/adhan_kuwait.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 142341,
-      "file_size_bytes": 1139039
-    },
-    {
-      "id": "muezzin_malaysia_fajr",
-      "display_name": "أذان ماليزيا (الفجر)",
-      "file_name": "adhan_malaysia_fajr.mp3",
-      "path": "audio/adhan/adhan_malaysia_fajr.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 198217,
-      "file_size_bytes": 1586056
-    },
-    {
-      "id": "muezzin_georgia",
-      "display_name": "أذان جورجيا",
-      "file_name": "adhan_georgia.mp3",
-      "path": "audio/adhan/adhan_georgia.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 315037,
-      "file_size_bytes": 3780852
-    },
-    {
-      "id": "muezzin_turkey_1",
-      "display_name": "أذان تركيا 1",
-      "file_name": "adhan_turkey_1.mp3",
-      "path": "audio/adhan/adhan_turkey_1.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 178338,
-      "file_size_bytes": 1427008
-    },
-    {
-      "id": "muezzin_turkey_2",
-      "display_name": "أذان تركيا 2",
-      "file_name": "adhan_turkey_2.mp3",
-      "path": "audio/adhan/adhan_turkey_2.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 47438,
-      "file_size_bytes": 379872
-    },
-    {
-      "id": "muezzin_fajr_4002",
-      "display_name": "مؤذن الفجر (تسجيل 2)",
-      "file_name": "adhan_fajr_4002.mp3",
-      "path": "audio/adhan/adhan_fajr_4002.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 214962,
-      "file_size_bytes": 1719978
+      "file_size_bytes": 2477877
     },
     {
       "id": "muezzin_various_4005",
@@ -231,7 +181,17 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 281809,
-      "file_size_bytes": 2254753
+      "file_size_bytes": 4509434
+    },
+    {
+      "id": "muezzin_fajr_4002",
+      "display_name": "مؤذن الفجر (تسجيل 2)",
+      "file_name": "adhan_fajr_4002.mp3",
+      "path": "audio/adhan/adhan_fajr_4002.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 214962,
+      "file_size_bytes": 3439880
     },
     {
       "id": "muezzin_dev_1",
@@ -241,7 +201,7 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 144666,
-      "file_size_bytes": 1736351
+      "file_size_bytes": 2315119
     },
     {
       "id": "muezzin_dev_2",
@@ -251,7 +211,57 @@
       "type": "adhan",
       "format": "mp3",
       "duration_ms": 132180,
-      "file_size_bytes": 1586564
+      "file_size_bytes": 2115386
+    },
+    {
+      "id": "muezzin_kuwait",
+      "display_name": "أذان الكويت",
+      "file_name": "adhan_kuwait.mp3",
+      "path": "audio/adhan/adhan_kuwait.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 142341,
+      "file_size_bytes": 2277978
+    },
+    {
+      "id": "muezzin_dubai",
+      "display_name": "أذان دبي",
+      "file_name": "adhan_dubai.mp3",
+      "path": "audio/adhan/adhan_dubai.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 235624,
+      "file_size_bytes": 3770526
+    },
+    {
+      "id": "muezzin_ajman",
+      "display_name": "أذان عجمان",
+      "file_name": "adhan_ajman.mp3",
+      "path": "audio/adhan/adhan_ajman.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 139860,
+      "file_size_bytes": 2238294
+    },
+    {
+      "id": "muezzin_malaysia_fajr",
+      "display_name": "أذان ماليزيا (الفجر)",
+      "file_name": "adhan_malaysia_fajr.mp3",
+      "path": "audio/adhan/adhan_malaysia_fajr.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 198217,
+      "file_size_bytes": 3172002
+    },
+    {
+      "id": "muezzin_georgia",
+      "display_name": "أذان جورجيا",
+      "file_name": "adhan_georgia.mp3",
+      "path": "audio/adhan/adhan_georgia.mp3",
+      "type": "adhan",
+      "format": "mp3",
+      "duration_ms": 315037,
+      "file_size_bytes": 5041102
     }
   ],
   "announcements": [
@@ -323,14 +333,124 @@
     },
     {
       "id": "ann_sunrise",
-      "display_name": "حان الآن وقت صلاة الشروق",
+      "display_name": "حان الآن وقت الشروق",
       "file_name": "ann_sunrise.mp3",
       "path": "audio/announcements/ann_sunrise.mp3",
       "type": "announcement_sunrise",
       "target_prayer_id": "sunrise",
       "format": "mp3",
-      "duration_ms": 4362,
-      "file_size_bytes": 70261
+      "duration_ms": 3788,
+      "file_size_bytes": 61066
+    },
+    {
+      "id": "ann_sunnah_fajr_before",
+      "display_name": "حان الآن وقت سنة الفجر القبلية",
+      "file_name": "ann_sunnah_fajr_before.mp3",
+      "path": "audio/announcements/ann_sunnah_fajr_before.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "sunnah_fajr_before",
+      "format": "mp3",
+      "duration_ms": 4911,
+      "file_size_bytes": 79038
+    },
+    {
+      "id": "ann_sunnah_dhuhr_before",
+      "display_name": "حان الآن وقت سنة الظهر القبلية",
+      "file_name": "ann_sunnah_dhuhr_before.mp3",
+      "path": "audio/announcements/ann_sunnah_dhuhr_before.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "sunnah_dhuhr_before",
+      "format": "mp3",
+      "duration_ms": 4754,
+      "file_size_bytes": 76530
+    },
+    {
+      "id": "ann_sunnah_dhuhr_after",
+      "display_name": "حان الآن وقت سنة الظهر البعدية",
+      "file_name": "ann_sunnah_dhuhr_after.mp3",
+      "path": "audio/announcements/ann_sunnah_dhuhr_after.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "sunnah_dhuhr_after",
+      "format": "mp3",
+      "duration_ms": 4728,
+      "file_size_bytes": 76112
+    },
+    {
+      "id": "ann_sunnah_asr_before",
+      "display_name": "حان الآن وقت النافلة القبلية للعصر",
+      "file_name": "ann_sunnah_asr_before.mp3",
+      "path": "audio/announcements/ann_sunnah_asr_before.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "sunnah_asr_before",
+      "format": "mp3",
+      "duration_ms": 5094,
+      "file_size_bytes": 81964
+    },
+    {
+      "id": "ann_sunnah_maghrib_before",
+      "display_name": "حان الآن وقت النافلة القبلية للمغرب",
+      "file_name": "ann_sunnah_maghrib_before.mp3",
+      "path": "audio/announcements/ann_sunnah_maghrib_before.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "sunnah_maghrib_before",
+      "format": "mp3",
+      "duration_ms": 5198,
+      "file_size_bytes": 83635
+    },
+    {
+      "id": "ann_sunnah_maghrib_after",
+      "display_name": "حان الآن وقت سنة المغرب البعدية",
+      "file_name": "ann_sunnah_maghrib_after.mp3",
+      "path": "audio/announcements/ann_sunnah_maghrib_after.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "sunnah_maghrib_after",
+      "format": "mp3",
+      "duration_ms": 4728,
+      "file_size_bytes": 76112
+    },
+    {
+      "id": "ann_nafilah_duha",
+      "display_name": "حان الآن وقت صلاة الضحى",
+      "file_name": "ann_nafilah_duha.mp3",
+      "path": "audio/announcements/ann_nafilah_duha.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "nafilah_duha",
+      "format": "mp3",
+      "duration_ms": 3971,
+      "file_size_bytes": 63991
+    },
+    {
+      "id": "ann_nafilah_qiyam",
+      "display_name": "حان الآن وقت قيام الليل",
+      "file_name": "ann_nafilah_qiyam.mp3",
+      "path": "audio/announcements/ann_nafilah_qiyam.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "nafilah_qiyam",
+      "format": "mp3",
+      "duration_ms": 4049,
+      "file_size_bytes": 65245
+    },
+    {
+      "id": "ann_nafilah_shaf",
+      "display_name": "حان الآن وقت صلاة الشفع",
+      "file_name": "ann_nafilah_shaf.mp3",
+      "path": "audio/announcements/ann_nafilah_shaf.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "nafilah_shaf",
+      "format": "mp3",
+      "duration_ms": 4049,
+      "file_size_bytes": 65245
+    },
+    {
+      "id": "ann_nafilah_witr",
+      "display_name": "حان الآن وقت صلاة الوتر",
+      "file_name": "ann_nafilah_witr.mp3",
+      "path": "audio/announcements/ann_nafilah_witr.mp3",
+      "type": "announcement_sunnah",
+      "target_prayer_id": "nafilah_witr",
+      "format": "mp3",
+      "duration_ms": 3997,
+      "file_size_bytes": 64409
     },
     {
       "id": "ann_general_sunnah",

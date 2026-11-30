@@ -42,6 +42,7 @@ jobs:
             fi
           done
           rm -f app/src/main/res/drawable/img_home_banner.jpg app/src/main/res/drawable/img_alert_bg.jpg
+          rm -f app/src/main/res/drawable/posture_*_illustration_*.jpg
 
           # Restore Android debug keystore so the APK is validly signed
           if [ -f debug.keystore.base64 ]; then

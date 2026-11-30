@@ -104,24 +104,61 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
     }
 
     @Test
-    fun `audio manifest loads 25 verified muezzins 8 announcements and post-adhan dua with sunnah fallback`() = runBlocking {
+    fun `audio manifest loads 26 ordered verified muezzins 18 announcements and post-adhan dua with dedicated sunnah voices`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = context.applicationContext as RafiqApplication
         val manifest = app.container.audioManifestRepository.refresh()
 
-        assertEquals("Exactly 25 unique verified Muezzin recordings must be loaded", 25, manifest.muezzins.size)
+        assertEquals("Exactly 26 unique verified Muezzin recordings must be loaded", 26, manifest.muezzins.size)
         assertTrue("Every Muezzin track must be verified with non-zero file size", manifest.muezzins.all { it.verified && it.fileSizeBytes > 0L })
         assertTrue("Clean Muezzin names must contain zero URLs", manifest.muezzins.none { it.displayName.contains("http") || it.displayName.contains("www.") })
 
-        assertEquals("Exactly 8 verified announcements (5 fard + jumuah + sunrise + general sunnah)", 8, manifest.announcements.size)
+        // Turkish Adhans must be completely removed
+        assertEquals(null, manifest.findMuezzinById("muezzin_turkey_1"))
+        assertEquals(null, manifest.findMuezzinById("muezzin_turkey_2"))
+
+        // 4 newly uploaded/updated Muezzins must exist and be verified
+        assertNotNull(manifest.findMuezzinById("muezzin_abdulbasit_fajr_egypt"))
+        assertNotNull(manifest.findMuezzinById("muezzin_ahmad_alnafees"))
+        assertNotNull(manifest.findMuezzinById("muezzin_ahmed_alkourdi"))
+        assertNotNull(manifest.findMuezzinById("muezzin_fares_abdulghane"))
+
+        // Muezzins must be ordered starting with the most famous & beautiful voices
+        assertEquals(
+            listOf(
+                "muezzin_abdulbasit",
+                "muezzin_abdulbasit_fajr_egypt",
+                "muezzin_abdulbasit_fajr",
+                "muezzin_alafasy_2",
+                "muezzin_alafasy_fajr_1",
+                "muezzin_ahmad_alnafees"
+            ),
+            manifest.muezzins.take(6).map { it.id }
+        )
+
+        assertEquals("Exactly 18 verified announcements (6 fard + sunrise + 10 dedicated sunnah/nawafil + general sunnah fallback)", 18, manifest.announcements.size)
         assertNotNull("Fajr announcement exists", manifest.findAnnouncementForPrayer("fard_fajr", isFard = true))
         assertNotNull("Jumuah announcement exists", manifest.findAnnouncementForPrayer("fard_jumuah", isFard = true))
-        assertEquals("ann_sunrise", manifest.findAnnouncementForPrayer("sunrise", isFard = false)?.id)
 
-        // General Sunnah fallback must resolve for any Sunnah/Nawafil prayer without its own dedicated recording
-        assertEquals("ann_general_sunnah", manifest.findAnnouncementForPrayer("sunnah_fajr_before", isFard = false)?.id)
-        assertEquals("ann_general_sunnah", manifest.findAnnouncementForPrayer("nafilah_duha", isFard = false)?.id)
-        assertEquals("ann_general_sunnah", manifest.findAnnouncementForPrayer("nafilah_qiyam", isFard = false)?.id)
+        // Sunrise and dedicated Sunnah/Nawafil announcements must resolve to their specific new calm voice tracks
+        val sunriseAnn = manifest.findAnnouncementForPrayer("sunrise", isFard = false)
+        assertNotNull(sunriseAnn)
+        assertEquals("ann_sunrise", sunriseAnn!!.id)
+        assertEquals("حان الآن وقت الشروق", sunriseAnn.displayName)
+
+        assertEquals("ann_sunnah_fajr_before", manifest.findAnnouncementForPrayer("sunnah_fajr_before", isFard = false)?.id)
+        assertEquals("ann_sunnah_dhuhr_before", manifest.findAnnouncementForPrayer("sunnah_dhuhr_before", isFard = false)?.id)
+        assertEquals("ann_sunnah_dhuhr_after", manifest.findAnnouncementForPrayer("sunnah_dhuhr_after", isFard = false)?.id)
+        assertEquals("ann_sunnah_asr_before", manifest.findAnnouncementForPrayer("sunnah_asr_before", isFard = false)?.id)
+        assertEquals("ann_sunnah_maghrib_before", manifest.findAnnouncementForPrayer("sunnah_maghrib_before", isFard = false)?.id)
+        assertEquals("ann_sunnah_maghrib_after", manifest.findAnnouncementForPrayer("sunnah_maghrib_after", isFard = false)?.id)
+        assertEquals("ann_nafilah_duha", manifest.findAnnouncementForPrayer("nafilah_duha", isFard = false)?.id)
+        assertEquals("ann_nafilah_qiyam", manifest.findAnnouncementForPrayer("nafilah_qiyam", isFard = false)?.id)
+        assertEquals("ann_nafilah_shaf", manifest.findAnnouncementForPrayer("nafilah_shaf", isFard = false)?.id)
+        assertEquals("ann_nafilah_witr", manifest.findAnnouncementForPrayer("nafilah_witr", isFard = false)?.id)
+
+        // General Sunnah fallback must still resolve for Sunnah prayers without a dedicated track (e.g. sunnah_isha_after)
+        assertEquals("ann_general_sunnah", manifest.findAnnouncementForPrayer("sunnah_isha_after", isFard = false)?.id)
 
         // Post-Adhan Dua must be verified
         val dua = manifest.postAdhanDua
@@ -130,6 +167,50 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
 
         // Effective default Muezzin fallback when no user selection has been saved yet
         assertNotNull(manifest.findEffectiveMuezzin(""))
+    }
+
+    @Test
+    fun `light and dark theme color schemes and extended tokens guarantee high text-background contrast`() {
+        fun contrastRatio(fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color): Double {
+            fun lum(c: androidx.compose.ui.graphics.Color): Double {
+                fun ch(v: Float): Double {
+                    val d = v.toDouble()
+                    return if (d <= 0.03928) d / 12.92 else Math.pow((d + 0.055) / 1.055, 2.4)
+                }
+                return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
+            }
+            val l1 = lum(fg)
+            val l2 = lum(bg)
+            val brightest = maxOf(l1, l2)
+            val darkest = minOf(l1, l2)
+            return (brightest + 0.05) / (darkest + 0.05)
+        }
+
+        val light = com.example.ui.theme.RafiqLightColorScheme
+        val dark = com.example.ui.theme.RafiqDarkColorScheme
+        val lightExt = com.example.ui.theme.RafiqLightExtendedColors
+        val darkExt = com.example.ui.theme.RafiqDarkExtendedColors
+
+        // Primary surfaces and backgrounds in Light Mode
+        assertTrue(contrastRatio(light.onBackground, light.background) >= 7.0)
+        assertTrue(contrastRatio(light.onSurface, light.surface) >= 7.0)
+        assertTrue(contrastRatio(light.onPrimary, light.primary) >= 4.5)
+        assertTrue(contrastRatio(lightExt.softAccentText, lightExt.softAccentBg) >= 4.5)
+        assertTrue(contrastRatio(light.onSurface, lightExt.softAccentBg) >= 7.0)
+        assertTrue(contrastRatio(lightExt.goldSoftText, lightExt.goldSoftBg) >= 4.5)
+        assertTrue(contrastRatio(lightExt.warningText, lightExt.warningBg) >= 4.5)
+        assertTrue(contrastRatio(lightExt.solidActionContent, lightExt.solidActionBg) >= 4.5)
+
+        // Primary surfaces, soft cards, badges, and buttons in Dark Mode (never white-on-light or dark-on-dark)
+        assertTrue(contrastRatio(dark.onBackground, dark.background) >= 7.0)
+        assertTrue(contrastRatio(dark.onSurface, dark.surface) >= 7.0)
+        assertTrue(contrastRatio(dark.onPrimary, dark.primary) >= 4.5)
+        assertTrue(contrastRatio(dark.primary, dark.surface) >= 4.5)
+        assertTrue(contrastRatio(darkExt.softAccentText, darkExt.softAccentBg) >= 4.5)
+        assertTrue(contrastRatio(dark.onSurface, darkExt.softAccentBg) >= 7.0)
+        assertTrue(contrastRatio(darkExt.goldSoftText, darkExt.goldSoftBg) >= 4.5)
+        assertTrue(contrastRatio(darkExt.warningText, darkExt.warningBg) >= 4.5)
+        assertTrue(contrastRatio(darkExt.solidActionContent, darkExt.solidActionBg) >= 4.5)
     }
 
     @Test
@@ -226,5 +307,167 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
         assertTrue(Intent.ACTION_TIME_CHANGED in BootRescheduleReceiver.SUPPORTED_ACTIONS)
         assertTrue(Intent.ACTION_DATE_CHANGED in BootRescheduleReceiver.SUPPORTED_ACTIONS)
         assertTrue(Intent.ACTION_MY_PACKAGE_REPLACED in BootRescheduleReceiver.SUPPORTED_ACTIONS)
+    }
+
+    @Test
+    fun `welcome intro video final frame font and persistent arabic user name greeting work offline`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as RafiqApplication
+        val settingsRepo = app.container.settingsRepository
+
+        // Verify bundled intro video, final frame drawable, and engraved calligraphy font exist
+        assertTrue("Intro video resource must exist", R.raw.intro_welcome_video != 0)
+        assertTrue("Intro final frame drawable must exist", R.drawable.img_intro_final_frame != 0)
+        assertTrue("Engraved Aref Ruqaa font resource must exist", R.font.aref_ruqaa != 0)
+
+        // Verify userName defaults to empty and persists Arabic names ("محمد", "علي") in DataStore
+        settingsRepo.setUserName("  محمد  ")
+        assertEquals("محمد", settingsRepo.settingsFlow.first().userName)
+
+        settingsRepo.setUserName("علي")
+        assertEquals("علي", settingsRepo.settingsFlow.first().userName)
+    }
+
+    @Test
+    fun `duha window reminder trigger honors custom ishraqOffsetMinutes across 10 15 and 20 minutes`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as RafiqApplication
+        app.container.prayerRepository.ensureSeededFromAssets()
+
+        val duhaWithState = app.container.prayerRepository.getPrayerWithStateOnce("nafilah_duha")!!
+        val tz = TimeZone.getTimeZone("Asia/Riyadh")
+        val earlyMorning = Calendar.getInstance(tz).apply { set(2026, Calendar.MARCH, 20, 4, 0, 0) }.timeInMillis
+
+        val trigger10 = ReminderRuleResolver.resolveNextTrigger(
+            record = duhaWithState.record,
+            state = duhaWithState.userState.copy(
+                isReminderEnabled = true,
+                reminderRuleType = ReminderRuleResolver.RULE_DUHA_WINDOW,
+                offsetMinutes = 0
+            ),
+            nowMillis = earlyMorning,
+            engine = app.container.prayerTimeEngine,
+            latitude = 21.4225,
+            longitude = 39.8262,
+            timeZone = tz,
+            method = CalculationMethod.UMM_AL_QURA,
+            madhhab = AsrMadhhab.STANDARD,
+            adjustments = PrayerMinuteAdjustments(),
+            use24Hour = true,
+            ishraqOffsetMinutes = 10
+        )!!
+
+        val trigger20 = ReminderRuleResolver.resolveNextTrigger(
+            record = duhaWithState.record,
+            state = duhaWithState.userState.copy(
+                isReminderEnabled = true,
+                reminderRuleType = ReminderRuleResolver.RULE_DUHA_WINDOW,
+                offsetMinutes = 0
+            ),
+            nowMillis = earlyMorning,
+            engine = app.container.prayerTimeEngine,
+            latitude = 21.4225,
+            longitude = 39.8262,
+            timeZone = tz,
+            method = CalculationMethod.UMM_AL_QURA,
+            madhhab = AsrMadhhab.STANDARD,
+            adjustments = PrayerMinuteAdjustments(),
+            use24Hour = true,
+            ishraqOffsetMinutes = 20
+        )!!
+
+        assertEquals(
+            "Duha start trigger must shift by exactly 10 minutes when ishraqOffsetMinutes changes from 10 to 20",
+            10L * 60_000L,
+            trigger20.triggerTimeMillis - trigger10.triggerTimeMillis
+        )
+    }
+
+    @Test
+    fun `empty or invalid json import is rejected without erasing existing prayer catalog or user states`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as RafiqApplication
+        val repo = app.container.prayerRepository
+        repo.ensureSeededFromAssets()
+
+        // Customize a user preference before attempting invalid import
+        repo.setInMyList("nafilah_duha", true)
+        val countBefore = repo.getAllPrayersWithStateOnce().size
+        assertTrue(countBefore >= 25)
+
+        val emptyJsonResult = runCatching {
+            repo.importFromJsonString("""{"records": []}""", seedInitialDefaults = false)
+        }
+        assertTrue("Empty records JSON must be rejected", emptyJsonResult.isFailure)
+
+        val afterList = repo.getAllPrayersWithStateOnce()
+        assertEquals("Existing catalog count must remain intact after rejected import", countBefore, afterList.size)
+        assertTrue(
+            "User state for nafilah_duha must remain intact",
+            afterList.first { it.record.id == "nafilah_duha" }.isInMyList
+        )
+    }
+
+    @Test
+    fun `security confinement blocks outside file deletion and verifies silk alert backdrop and benchmarks`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as RafiqApplication
+
+        // 1. Verify silk emerald alert backdrop and posture illustrations exist
+        assertTrue(R.drawable.img_adhan_alert_backdrop != 0)
+        assertTrue(R.drawable.img_posture_qiyam != 0)
+        assertTrue(R.drawable.img_posture_ruku != 0)
+        assertTrue(R.drawable.img_posture_sujud != 0)
+        assertTrue(R.drawable.img_posture_tashahhud != 0)
+
+        // 2. Verify canonical path confinement in removeImportedAudio blocks deleting files outside imported_audio/
+        val outsideFile = java.io.File(context.filesDir, "protected_outside_file.txt").apply {
+            writeText("must_not_be_deleted")
+        }
+        val manifestFile = java.io.File(context.filesDir, "user_audio_manifest.json")
+        manifestFile.writeText(
+            """
+            {
+              "schema_version": "1.1",
+              "muezzins": [
+                {
+                  "id": "malicious_track",
+                  "display_name": "Traversal Test",
+                  "file_name": "protected_outside_file.txt",
+                  "path": "${outsideFile.absolutePath.replace("\\", "\\\\")}",
+                  "type": "adhan"
+                }
+              ],
+              "announcements": []
+            }
+            """.trimIndent()
+        )
+        app.container.audioManifestRepository.removeImportedAudio("malicious_track")
+        assertTrue("Confinement guard must prevent deleting file outside imported_audio/", outsideFile.exists())
+        outsideFile.delete()
+        manifestFile.delete()
+
+        // 3. Performance benchmark: 365 days of astronomical calculation + full rescheduling
+        val tz = TimeZone.getTimeZone("Asia/Riyadh")
+        val startCalcNs = System.nanoTime()
+        for (dayOffset in 1..365) {
+            app.container.prayerTimeEngine.calculateDailySchedule(
+                year = 2026,
+                month1Based = ((dayOffset - 1) / 30).coerceIn(0, 11) + 1,
+                day = ((dayOffset - 1) % 28) + 1,
+                latitude = 21.4225,
+                longitude = 39.8262,
+                timeZone = tz,
+                method = CalculationMethod.UMM_AL_QURA,
+                madhhab = AsrMadhhab.STANDARD
+            )
+        }
+        val calc365Ms = (System.nanoTime() - startCalcNs) / 1_000_000L
+        assertTrue("365-day astronomical calculation must complete under 2000ms (actual: ${calc365Ms}ms)", calc365Ms < 2_000L)
+
+        val startSchedNs = System.nanoTime()
+        app.container.reminderScheduler.rescheduleAll()
+        val schedMs = (System.nanoTime() - startSchedNs) / 1_000_000L
+        assertTrue("Full alarm rescheduling must complete under 2000ms (actual: ${schedMs}ms)", schedMs < 2_000L)
     }
 }

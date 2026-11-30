@@ -5,7 +5,8 @@ enum class AudioKind(val id: String, val labelAr: String) {
     ANNOUNCEMENT_FARD("announcement_fard", "إعلان فريضة"),
     ANNOUNCEMENT_SUNNAH("announcement_sunnah", "إعلان سنة/نافلة"),
     ANNOUNCEMENT_SUNRISE("announcement_sunrise", "إعلان الشروق"),
-    POST_ADHAN_DUA("post_adhan_dua", "الدعاء بعد الأذان");
+    POST_ADHAN_DUA("post_adhan_dua", "الدعاء بعد الأذان"),
+    VOICE_REMINDER("voice_reminder", "تذكير صوتي بالذكر");
 
     companion object {
         fun fromId(id: String): AudioKind = entries.firstOrNull { it.id == id } ?: ADHAN
@@ -66,7 +67,8 @@ enum class AudioPlaybackPhase {
     PREVIEWING,
     PLAYING_ANNOUNCEMENT,
     PLAYING_ADHAN,
-    PLAYING_POST_ADHAN_DUA
+    PLAYING_POST_ADHAN_DUA,
+    PLAYING_VOICE_REMINDER
 }
 
 data class AudioPlaybackUiState(

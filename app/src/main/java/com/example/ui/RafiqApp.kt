@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
@@ -25,7 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -47,9 +51,9 @@ import com.example.ui.screens.MyListScreen
 import com.example.ui.screens.PrayerDetailScreen
 import com.example.ui.screens.PrayerLibraryScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.WelcomeIntroOverlay
 import com.example.ui.theme.RafiqTheme
-import com.example.ui.theme.SoftMintCard
-import com.example.ui.theme.TealPrimary
+import com.example.ui.theme.rafiqColors
 
 object RafiqRoutes {
     const val HOME = "home"
@@ -79,7 +83,8 @@ private val BOTTOM_NAV_ITEMS = listOf(
 @Composable
 fun RafiqApp(
     viewModel: RafiqViewModel,
-    initialPrayerId: String? = null
+    initialPrayerId: String? = null,
+    onConsumeInitialPrayerId: () -> Unit = {}
 ) {
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
@@ -88,11 +93,13 @@ fun RafiqApp(
     val allPrayers by viewModel.allPrayers.collectAsStateWithLifecycle()
     val audioManifest by viewModel.audioManifest.collectAsStateWithLifecycle()
     val audioPlayback by viewModel.audioPlayback.collectAsStateWithLifecycle()
+    val voiceReminderState by viewModel.voiceReminderUiState.collectAsStateWithLifecycle()
     val permissionStatus by viewModel.permissionStatus.collectAsStateWithLifecycle()
     val scheduledCount by viewModel.scheduledCount.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showWelcomeIntro by rememberSaveable { mutableStateOf(initialPrayerId.isNullOrBlank()) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
@@ -102,7 +109,11 @@ fun RafiqApp(
 
     LaunchedEffect(initialPrayerId) {
         if (!initialPrayerId.isNullOrBlank()) {
-            navController.navigate(RafiqRoutes.prayerDetail(initialPrayerId))
+            showWelcomeIntro = false
+            navController.navigate(RafiqRoutes.prayerDetail(initialPrayerId)) {
+                launchSingleTop = true
+            }
+            onConsumeInitialPrayerId()
         }
     }
 
@@ -123,151 +134,182 @@ fun RafiqApp(
     }
 
     RafiqTheme(darkTheme = settings.darkThemeEnabled) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            bottomBar = {
-                if (showBottomBar) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp,
-                        windowInsets = WindowInsets.navigationBars
-                    ) {
-                        BOTTOM_NAV_ITEMS.forEach { item ->
-                            val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(item.route) },
-                                modifier = Modifier.testTag(item.testTag),
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                bottomBar = {
+                    if (showBottomBar) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp,
+                            windowInsets = WindowInsets.navigationBars
+                        ) {
+                            BOTTOM_NAV_ITEMS.forEach { item ->
+                                val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(item.route) },
+                                    modifier = Modifier.testTag(item.testTag),
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = stringResource(item.labelRes)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(item.labelRes),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.rafiqColors.softAccentBg,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(item.labelRes),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = TealPrimary,
-                                    selectedTextColor = TealPrimary,
-                                    indicatorColor = SoftMintCard,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            )
+                            }
                         }
                     }
                 }
+            ) { innerPadding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = RafiqRoutes.HOME,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    composable(RafiqRoutes.HOME) {
+                        HomeScreen(
+                            uiState = homeState,
+                            onToggleFardReminder = viewModel::toggleFardReminder,
+                            onToggleSunriseReminder = viewModel::setSunriseReminderEnabled,
+                            onOpenPrayerDetails = { pid ->
+                                navController.navigate(RafiqRoutes.prayerDetail(pid))
+                            },
+                            onOpenMuezzinSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) },
+                            onOpenLocationSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) }
+                        )
+                    }
+
+                    composable(RafiqRoutes.MY_LIST) {
+                        MyListScreen(
+                            uiState = myListState,
+                            onOpenPrayerDetails = { pid ->
+                                navController.navigate(RafiqRoutes.prayerDetail(pid))
+                            },
+                            onToggleReminder = viewModel::setReminderEnabled,
+                            onRemoveFromMyList = { pid -> viewModel.setInMyList(pid, false) },
+                            onGoToLibrary = { navigateTopLevel(RafiqRoutes.LIBRARY) }
+                        )
+                    }
+
+                    composable(RafiqRoutes.LIBRARY) {
+                        PrayerLibraryScreen(
+                            uiState = libraryState,
+                            onSearchQueryChange = viewModel::updateSearchQuery,
+                            onSelectCategory = viewModel::selectCategoryFilter,
+                            onToggleInMyList = viewModel::setInMyList,
+                            onOpenPrayerDetails = { pid ->
+                                navController.navigate(RafiqRoutes.prayerDetail(pid))
+                            }
+                        )
+                    }
+
+                    composable(RafiqRoutes.SETTINGS) {
+                        SettingsScreen(
+                            settings = settings,
+                            todaySchedule = homeState.todaySchedule,
+                            audioManifest = audioManifest,
+                            audioPlayback = audioPlayback,
+                            permissionStatus = permissionStatus,
+                            scheduledCount = scheduledCount,
+                            totalDatabaseRecords = allPrayers.size,
+                            onSelectCity = viewModel::selectCity,
+                            onSetManualLocation = viewModel::setManualLocation,
+                            onDetectGpsLocation = viewModel::detectLocationFromDevice,
+                            onSelectCalculationMethod = viewModel::setCalculationMethod,
+                            onSelectAsrMadhhab = viewModel::setAsrMadhhab,
+                            onSaveMinuteAdjustments = viewModel::setMinuteAdjustments,
+                            onSetIshraqOffsetMinutes = viewModel::setIshraqOffsetMinutes,
+                            onSetIqamahEnabled = viewModel::setIqamahEnabled,
+                            onSetIqamahSoundEnabled = viewModel::setIqamahSoundEnabled,
+                            onSaveIqamahDurations = viewModel::setIqamahDurations,
+                            onPreviewIqamahSound = viewModel::previewIqamahSound,
+                            onSelectHighLatitudeRule = viewModel::setHighLatitudeRule,
+                            onSetRamadanIshaPlus30 = viewModel::setRamadanIshaPlus30,
+                            onSelectMuezzin = viewModel::selectMuezzin,
+                            onSetAdhanEnabled = viewModel::setAdhanEnabled,
+                            onSetAnnouncementsEnabled = viewModel::setAnnouncementsEnabled,
+                            onSetPostAdhanDuaEnabled = viewModel::setPostAdhanDuaEnabled,
+                            onSetSunriseReminderEnabled = viewModel::setSunriseReminderEnabled,
+                            onPreviewAudio = viewModel::previewAudio,
+                            onStopAudio = viewModel::stopAudio,
+                            onImportAudio = viewModel::importAudioFromUri,
+                            onRemoveImportedAudio = viewModel::removeImportedAudio,
+                            onImportDatabaseJson = viewModel::importCustomDatabaseFromUri,
+                            onSetUse24Hour = viewModel::setUse24Hour,
+                            onSetHijriAdjustment = viewModel::setHijriAdjustment,
+                            onSetDarkTheme = viewModel::setDarkTheme,
+                            onSetUserName = viewModel::setUserName,
+                            onReplayWelcomeIntro = { showWelcomeIntro = true },
+                            onRefreshPermissions = viewModel::refreshPermissionStatus,
+                            onRescheduleNow = viewModel::refreshPermissionsAndReschedule,
+                            onScheduleLiveTestAlarm = viewModel::scheduleLiveTestAlarm,
+                            voiceReminderUiState = voiceReminderState,
+                            onSetVoiceRemindersEnabled = viewModel::setVoiceRemindersEnabled,
+                            onSetVoiceReminderIntervalMinutes = viewModel::setVoiceReminderIntervalMinutes,
+                            onSetVoiceReminderQuietHoursEnabled = viewModel::setVoiceReminderQuietHoursEnabled,
+                            onSetVoiceReminderQuietHours = viewModel::setVoiceReminderQuietHours,
+                            onSetVoiceReminderOnlyWhenScreenOn = viewModel::setVoiceReminderOnlyWhenScreenOn,
+                            onPreviewVoiceReminderClip = viewModel::previewVoiceReminderClip,
+                            onTestVoiceReminderNow = viewModel::testVoiceReminderNow
+                        )
+                    }
+
+                    composable(
+                        route = RafiqRoutes.PRAYER_DETAIL,
+                        arguments = listOf(navArgument("prayerId") { type = NavType.StringType })
+                    ) { entry ->
+                        val prayerId = entry.arguments?.getString("prayerId").orEmpty()
+                        val detailPrayer by viewModel.observePrayer(prayerId)
+                            .collectAsStateWithLifecycle(initialValue = null)
+
+                        PrayerDetailScreen(
+                            prayer = detailPrayer,
+                            allPrayers = allPrayers,
+                            audioManifest = audioManifest,
+                            defaultMuezzinId = settings.selectedMuezzinId,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenRelatedPrayer = { relatedId ->
+                                navController.navigate(RafiqRoutes.prayerDetail(relatedId))
+                            },
+                            onToggleInMyList = viewModel::setInMyList,
+                            onSaveReminderConfig = viewModel::savePrayerReminderConfig
+                        )
+                    }
+                }
             }
-        ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = RafiqRoutes.HOME,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                composable(RafiqRoutes.HOME) {
-                    HomeScreen(
-                        uiState = homeState,
-                        onToggleFardReminder = viewModel::toggleFardReminder,
-                        onToggleSunriseReminder = viewModel::setSunriseReminderEnabled,
-                        onOpenPrayerDetails = { pid ->
-                            navController.navigate(RafiqRoutes.prayerDetail(pid))
-                        },
-                        onOpenMuezzinSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) },
-                        onOpenLocationSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) }
-                    )
-                }
 
-                composable(RafiqRoutes.MY_LIST) {
-                    MyListScreen(
-                        uiState = myListState,
-                        onOpenPrayerDetails = { pid ->
-                            navController.navigate(RafiqRoutes.prayerDetail(pid))
-                        },
-                        onToggleReminder = viewModel::setReminderEnabled,
-                        onRemoveFromMyList = { pid -> viewModel.setInMyList(pid, false) },
-                        onGoToLibrary = { navigateTopLevel(RafiqRoutes.LIBRARY) }
-                    )
-                }
-
-                composable(RafiqRoutes.LIBRARY) {
-                    PrayerLibraryScreen(
-                        uiState = libraryState,
-                        onSearchQueryChange = viewModel::updateSearchQuery,
-                        onSelectCategory = viewModel::selectCategoryFilter,
-                        onToggleInMyList = viewModel::setInMyList,
-                        onOpenPrayerDetails = { pid ->
-                            navController.navigate(RafiqRoutes.prayerDetail(pid))
-                        }
-                    )
-                }
-
-                composable(RafiqRoutes.SETTINGS) {
-                    SettingsScreen(
-                        settings = settings,
-                        audioManifest = audioManifest,
-                        audioPlayback = audioPlayback,
-                        permissionStatus = permissionStatus,
-                        scheduledCount = scheduledCount,
-                        totalDatabaseRecords = allPrayers.size,
-                        onSelectCity = viewModel::selectCity,
-                        onDetectGpsLocation = viewModel::detectLocationFromDevice,
-                        onSelectCalculationMethod = viewModel::setCalculationMethod,
-                        onSelectAsrMadhhab = viewModel::setAsrMadhhab,
-                        onSaveMinuteAdjustments = viewModel::setMinuteAdjustments,
-                        onSelectHighLatitudeRule = viewModel::setHighLatitudeRule,
-                        onSetRamadanIshaPlus30 = viewModel::setRamadanIshaPlus30,
-                        onSelectMuezzin = viewModel::selectMuezzin,
-                        onSetAdhanEnabled = viewModel::setAdhanEnabled,
-                        onSetAnnouncementsEnabled = viewModel::setAnnouncementsEnabled,
-                        onSetPostAdhanDuaEnabled = viewModel::setPostAdhanDuaEnabled,
-                        onSetSunriseReminderEnabled = viewModel::setSunriseReminderEnabled,
-                        onPreviewAudio = viewModel::previewAudio,
-                        onStopAudio = viewModel::stopAudio,
-                        onImportAudio = viewModel::importAudioFromUri,
-                        onRemoveImportedAudio = viewModel::removeImportedAudio,
-                        onImportDatabaseJson = viewModel::importCustomDatabaseFromUri,
-                        onSetUse24Hour = viewModel::setUse24Hour,
-                        onSetHijriAdjustment = viewModel::setHijriAdjustment,
-                        onSetDarkTheme = viewModel::setDarkTheme,
-                        onRefreshPermissions = viewModel::refreshPermissionStatus,
-                        onRescheduleNow = viewModel::refreshPermissionsAndReschedule,
-                        onScheduleLiveTestAlarm = viewModel::scheduleLiveTestAlarm
-                    )
-                }
-
-                composable(
-                    route = RafiqRoutes.PRAYER_DETAIL,
-                    arguments = listOf(navArgument("prayerId") { type = NavType.StringType })
-                ) { entry ->
-                    val prayerId = entry.arguments?.getString("prayerId").orEmpty()
-                    val detailPrayer by viewModel.observePrayer(prayerId)
-                        .collectAsStateWithLifecycle(initialValue = null)
-
-                    PrayerDetailScreen(
-                        prayer = detailPrayer,
-                        allPrayers = allPrayers,
-                        audioManifest = audioManifest,
-                        defaultMuezzinId = settings.selectedMuezzinId,
-                        onNavigateBack = { navController.popBackStack() },
-                        onOpenRelatedPrayer = { relatedId ->
-                            navController.navigate(RafiqRoutes.prayerDetail(relatedId))
-                        },
-                        onToggleInMyList = viewModel::setInMyList,
-                        onSaveReminderConfig = viewModel::savePrayerReminderConfig
-                    )
-                }
+            if (showWelcomeIntro) {
+                WelcomeIntroOverlay(
+                    savedUserName = settings.userName,
+                    onSaveUserNameAndContinue = { newName ->
+                        viewModel.setUserName(newName)
+                    },
+                    onDismissIntro = {
+                        showWelcomeIntro = false
+                    }
+                )
             }
         }
     }

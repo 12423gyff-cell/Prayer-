@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "status": "ready_for_bundled_voice_clips",
+  "note": "فهرس التسجيلات الصوتية التذكيرية المدمجة (أذكار، أدعية، تحفيز للصلاة). أضف ملفات MP3/OGG/M4A داخل مجلد assets/audio/voice_reminders/ وسجّلها هنا لتعمل تلقائياً دون أي تعديل في الكود.",
+  "clips": []
+}

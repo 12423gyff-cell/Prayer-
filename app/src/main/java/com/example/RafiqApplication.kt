@@ -5,12 +5,14 @@ import android.content.Context
 import com.example.audio.AndroidAudioPlaybackBackend
 import com.example.audio.AudioManifestRepository
 import com.example.audio.PrayerAudioManager
+import com.example.audio.VoiceReminderRepository
 import com.example.data.local.AppDatabase
 import com.example.data.repository.PrayerRepository
 import com.example.data.settings.UserSettingsRepository
 import com.example.domain.PrayerTimeEngine
 import com.example.scheduler.NotificationHelper
 import com.example.scheduler.ReminderScheduler
+import com.example.scheduler.VoiceReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +25,7 @@ class AppContainer(context: Context) {
     val settingsRepository: UserSettingsRepository = UserSettingsRepository(appContext)
     val prayerRepository: PrayerRepository = PrayerRepository(appContext, database.prayerDao())
     val audioManifestRepository: AudioManifestRepository = AudioManifestRepository(appContext)
+    val voiceReminderRepository: VoiceReminderRepository = VoiceReminderRepository(appContext)
     val audioManager: PrayerAudioManager = PrayerAudioManager(AndroidAudioPlaybackBackend(appContext))
     val notificationHelper: NotificationHelper = NotificationHelper(appContext)
     val reminderScheduler: ReminderScheduler = ReminderScheduler(
@@ -30,6 +33,14 @@ class AppContainer(context: Context) {
         prayerRepository = prayerRepository,
         settingsRepository = settingsRepository,
         engine = prayerTimeEngine,
+        notificationHelper = notificationHelper
+    )
+    val voiceReminderScheduler: VoiceReminderScheduler = VoiceReminderScheduler(
+        context = appContext,
+        settingsRepository = settingsRepository,
+        voiceReminderRepository = voiceReminderRepository,
+        engine = prayerTimeEngine,
+        audioManager = audioManager,
         notificationHelper = notificationHelper
     )
 }
@@ -47,7 +58,9 @@ class RafiqApplication : Application() {
         appScope.launch {
             container.prayerRepository.ensureSeededFromAssets()
             container.audioManifestRepository.refresh()
+            container.voiceReminderRepository.refresh()
             container.reminderScheduler.rescheduleAll()
+            container.voiceReminderScheduler.reschedule()
         }
     }
 }
