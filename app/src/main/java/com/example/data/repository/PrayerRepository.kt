@@ -88,7 +88,8 @@ class PrayerRepository(
         catalogMutex.withLock {
             val existingCount = prayerDao.countRecords()
             val hasCoreMeta = prayerDao.getMetaOnce("core_sources") != null
-            if (existingCount > 0 && hasCoreMeta) {
+            val schemaVersion = prayerDao.getMetaOnce("schema_version")?.jsonValue
+            if (existingCount > 0 && hasCoreMeta && schemaVersion == "2.1") {
                 return@withLock CatalogImportReport(
                     recordCount = existingCount,
                     synonymCount = prayerDao.getAllSynonymsOnce().size,

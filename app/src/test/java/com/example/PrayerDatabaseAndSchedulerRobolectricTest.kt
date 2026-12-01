@@ -104,21 +104,23 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
     }
 
     @Test
-    fun `audio manifest loads 26 ordered verified muezzins 18 announcements and post-adhan dua with dedicated sunnah voices`() = runBlocking {
+    fun `audio manifest loads 23 ordered verified muezzins 18 announcements and post-adhan dua with dedicated sunnah voices`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = context.applicationContext as RafiqApplication
         val manifest = app.container.audioManifestRepository.refresh()
 
-        assertEquals("Exactly 26 unique verified Muezzin recordings must be loaded", 26, manifest.muezzins.size)
+        assertEquals("Exactly 23 unique verified Muezzin recordings must be loaded", 23, manifest.muezzins.size)
         assertTrue("Every Muezzin track must be verified with non-zero file size", manifest.muezzins.all { it.verified && it.fileSizeBytes > 0L })
         assertTrue("Clean Muezzin names must contain zero URLs", manifest.muezzins.none { it.displayName.contains("http") || it.displayName.contains("www.") })
 
-        // Turkish Adhans must be completely removed
+        // Turkish Adhans and removed duplicate/impersonator tracks must be completely absent
         assertEquals(null, manifest.findMuezzinById("muezzin_turkey_1"))
         assertEquals(null, manifest.findMuezzinById("muezzin_turkey_2"))
+        assertEquals(null, manifest.findMuezzinById("muezzin_abdulbasit_fajr_egypt"))
+        assertEquals(null, manifest.findMuezzinById("muezzin_almujallad_1"))
+        assertEquals(null, manifest.findMuezzinById("muezzin_almujallad_2"))
 
-        // 4 newly uploaded/updated Muezzins must exist and be verified
-        assertNotNull(manifest.findMuezzinById("muezzin_abdulbasit_fajr_egypt"))
+        // Verified Muezzins must exist
         assertNotNull(manifest.findMuezzinById("muezzin_ahmad_alnafees"))
         assertNotNull(manifest.findMuezzinById("muezzin_ahmed_alkourdi"))
         assertNotNull(manifest.findMuezzinById("muezzin_fares_abdulghane"))
@@ -127,11 +129,11 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
         assertEquals(
             listOf(
                 "muezzin_abdulbasit",
-                "muezzin_abdulbasit_fajr_egypt",
                 "muezzin_abdulbasit_fajr",
                 "muezzin_alafasy_2",
                 "muezzin_alafasy_fajr_1",
-                "muezzin_ahmad_alnafees"
+                "muezzin_ahmad_alnafees",
+                "muezzin_husary"
             ),
             manifest.muezzins.take(6).map { it.id }
         )
@@ -419,6 +421,33 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
         assertTrue(R.drawable.img_posture_ruku != 0)
         assertTrue(R.drawable.img_posture_sujud != 0)
         assertTrue(R.drawable.img_posture_tashahhud != 0)
+        assertTrue(R.drawable.img_app_botanical_bg != 0)
+        assertTrue(R.drawable.img_islamic_botanical_emblem != 0)
+
+        val islamicIcons = listOf(
+            com.example.ui.components.IslamicIcons.Kaaba,
+            com.example.ui.components.IslamicIcons.Lantern,
+            com.example.ui.components.IslamicIcons.Hilal,
+            com.example.ui.components.IslamicIcons.Mosque,
+            com.example.ui.components.IslamicIcons.QuranRehal,
+            com.example.ui.components.IslamicIcons.DuaHands,
+            com.example.ui.components.IslamicIcons.PrayerRug,
+            com.example.ui.components.IslamicIcons.QiblaCompass,
+            com.example.ui.components.IslamicIcons.HijriCalendar,
+            com.example.ui.components.IslamicIcons.AdhanSpeaker,
+            com.example.ui.components.IslamicIcons.RubElHizb,
+            com.example.ui.components.IslamicIcons.PrayingPerson
+        )
+        assertEquals(12, islamicIcons.size)
+        assertTrue(islamicIcons.all { it.name.startsWith("Islamic") })
+        assertEquals(
+            com.example.ui.components.IslamicIcons.Hilal,
+            com.example.ui.components.prayerIslamicIcon("fard", "fard_fajr")
+        )
+        assertEquals(
+            com.example.ui.components.IslamicIcons.Lantern,
+            com.example.ui.components.prayerIslamicIcon("fard", "fard_maghrib")
+        )
 
         // 2. Verify canonical path confinement in removeImportedAudio blocks deleting files outside imported_audio/
         val outsideFile = java.io.File(context.filesDir, "protected_outside_file.txt").apply {

@@ -52,7 +52,7 @@ data class UserSettings(
     val hijriAdjustmentDays: Int = 0,
     val darkThemeEnabled: Boolean = false,
     val databaseSourceLabel: String = "القاعدة المدمجة المهيكلة",
-    val voiceRemindersEnabled: Boolean = false,
+    val voiceRemindersEnabled: Boolean = true,
     val voiceReminderScreenUnlockEnabled: Boolean = true,
     val voiceReminderIntervalMinutes: Int = 60,
     val voiceReminderQuietHoursEnabled: Boolean = true,
@@ -161,7 +161,7 @@ class UserSettingsRepository(private val context: Context) {
             hijriAdjustmentDays = (prefs[Keys.HIJRI_ADJUSTMENT] ?: 0).coerceIn(-2, 2),
             darkThemeEnabled = prefs[Keys.DARK_THEME] ?: false,
             databaseSourceLabel = prefs[Keys.DB_SOURCE_LABEL] ?: "القاعدة المدمجة المهيكلة",
-            voiceRemindersEnabled = prefs[Keys.VOICE_REMINDERS_ENABLED] ?: false,
+            voiceRemindersEnabled = prefs[Keys.VOICE_REMINDERS_ENABLED] ?: true,
             voiceReminderScreenUnlockEnabled = prefs[Keys.VOICE_REMINDER_SCREEN_UNLOCK_ENABLED] ?: true,
             voiceReminderIntervalMinutes = (prefs[Keys.VOICE_REMINDER_INTERVAL_MINUTES] ?: 60).coerceIn(30, 360),
             voiceReminderQuietHoursEnabled = prefs[Keys.VOICE_REMINDER_QUIET_HOURS_ENABLED] ?: true,
@@ -173,6 +173,17 @@ class UserSettingsRepository(private val context: Context) {
     }
 
     suspend fun getSettingsOnce(): UserSettings = settingsFlow.first()
+
+    suspend fun ensureDefaultVoiceRemindersActivated() {
+        val migratedKey = booleanPreferencesKey("voice_reminders_v2_default_activated")
+        context.rafiqDataStore.edit { prefs ->
+            if (prefs[migratedKey] != true) {
+                prefs[Keys.VOICE_REMINDERS_ENABLED] = true
+                prefs[Keys.VOICE_REMINDER_SCREEN_UNLOCK_ENABLED] = true
+                prefs[migratedKey] = true
+            }
+        }
+    }
 
     suspend fun setUserName(name: String) {
         val clean = name.trim().take(40)

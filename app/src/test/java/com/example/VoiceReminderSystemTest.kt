@@ -50,13 +50,13 @@ class VoiceReminderSystemTest {
     }.timeInMillis
 
     @Test
-    fun `all 27 bundled sheikh dhikr clips exist in assets and pass verification`() = runBlocking {
+    fun `all 30 bundled sheikh dhikr wav clips exist in assets and pass verification`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = VoiceReminderRepository(context)
         val catalog = repo.refresh()
 
-        assertEquals("Expected all 27 Sheikh Dhikr clips in manifest", 27, catalog.clips.size)
-        assertEquals("Expected all 27 Sheikh Dhikr clips to be verified", 27, catalog.verifiedClips.size)
+        assertEquals("Expected all 30 Sheikh Dhikr clips in manifest", 30, catalog.clips.size)
+        assertEquals("Expected all 30 Sheikh Dhikr clips to be verified", 30, catalog.verifiedClips.size)
 
         val contexts = catalog.verifiedClips.map { it.timeContext }.toSet()
         assertTrue(contexts.contains(VoiceReminderTimeContext.SALAWAT))
@@ -70,8 +70,10 @@ class VoiceReminderSystemTest {
 
         for (clip in catalog.verifiedClips) {
             assertTrue("Clip ${clip.id} must have positive duration", clip.durationMs in 2000L..15000L)
-            assertTrue("Clip ${clip.id} must have non-zero size", clip.fileSizeBytes > 10_000L)
+            assertTrue("Clip ${clip.id} must have non-zero size", clip.fileSizeBytes > 100_000L)
             assertTrue("Clip ${clip.id} must have Arabic title", clip.titleAr.isNotBlank())
+            assertTrue("Clip ${clip.id} must be original WAV file", clip.fileName.endsWith(".wav"))
+            assertEquals("wav", clip.toAudioTrackEntry().format)
         }
     }
 

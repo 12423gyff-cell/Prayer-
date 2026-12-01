@@ -14,16 +14,6 @@
       "file_size_bytes": 3213405
     },
     {
-      "id": "muezzin_abdulbasit_fajr_egypt",
-      "display_name": "عبدالباسط عبدالصمد (أذان الفجر — مصر)",
-      "file_name": "adhan_abdulbasit_fajr_egypt.mp3",
-      "path": "audio/adhan/adhan_abdulbasit_fajr_egypt.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 293486,
-      "file_size_bytes": 4699828
-    },
-    {
       "id": "muezzin_abdulbasit_fajr",
       "display_name": "عبدالباسط عبدالصمد (أذان الفجر)",
       "file_name": "adhan_abdulbasit_fajr.mp3",
@@ -132,26 +122,6 @@
       "format": "mp3",
       "duration_ms": 236513,
       "file_size_bytes": 3784754
-    },
-    {
-      "id": "muezzin_almujallad_1",
-      "display_name": "أحمد نواف المجلاد (الفجر 1)",
-      "file_name": "adhan_almujallad_1.mp3",
-      "path": "audio/adhan/adhan_almujallad_1.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 221910,
-      "file_size_bytes": 3674490
-    },
-    {
-      "id": "muezzin_almujallad_2",
-      "display_name": "أحمد نواف المجلاد (الفجر 2)",
-      "file_name": "adhan_almujallad_2.mp3",
-      "path": "audio/adhan/adhan_almujallad_2.mp3",
-      "type": "adhan",
-      "format": "mp3",
-      "duration_ms": 192470,
-      "file_size_bytes": 3504304
     },
     {
       "id": "muezzin_aldamardash",

@@ -87,7 +87,7 @@ data class VoiceGuardEvaluation(
 )
 
 data class VoiceReminderUiState(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val screenUnlockEnabled: Boolean = true,
     val intervalMinutes: Int = 60,
     val quietHoursEnabled: Boolean = true,

@@ -57,9 +57,13 @@ import com.example.domain.IqamahPhase
 import com.example.domain.IqamahUiState
 import com.example.ui.HomeFardRow
 import com.example.ui.HomeUiState
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.components.EngravedCalligraphyText
+import com.example.ui.components.IslamicIcons
+import com.example.ui.components.IslamicMedallionIconBadge
 import com.example.ui.components.IsolatedCountdownTicker
 import com.example.ui.components.RafiqCard
+import com.example.ui.components.prayerIslamicIcon
 import com.example.ui.theme.EngravedHomeBannerGreetingStyle
 import com.example.ui.theme.EngravedSectionHeaderStyle
 import com.example.ui.theme.GoldAccent
@@ -80,9 +84,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -106,7 +108,7 @@ fun HomeScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Image(
-                            painter = painterResource(R.drawable.img_prayer_time_banner),
+                            painter = painterResource(R.drawable.img_islamic_botanical_emblem),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -196,20 +198,12 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Explore,
-                                    contentDescription = "بوصلة القبلة",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            IslamicMedallionIconBadge(
+                                icon = IslamicIcons.Kaaba,
+                                size = 40.dp,
+                                isHighlighted = true,
+                                contentDescription = "بوصلة القبلة"
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "بوصلة القبلة",
@@ -232,7 +226,7 @@ fun HomeScreen(
                             .weight(1f)
                             .testTag("home_monthly_timetable_card")
                             .clickable(onClick = onOpenMonthlyTimetable),
-                        containerColor = MaterialTheme.rafiqColors.softAccentBg
+                        containerColor = MaterialTheme.rafiqColors.softAccentBg.copy(alpha = 0.94f)
                     ) {
                         Row(
                             modifier = Modifier
@@ -241,20 +235,12 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CalendarMonth,
-                                    contentDescription = "جدول المواقيت والإمساكية",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            IslamicMedallionIconBadge(
+                                icon = IslamicIcons.HijriCalendar,
+                                size = 40.dp,
+                                isHighlighted = true,
+                                contentDescription = "جدول المواقيت والإمساكية"
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "جدول الشهر والإمساكية",
@@ -408,6 +394,7 @@ fun HomeScreen(
                         AstronomicalWindowChip(
                             title = "نافذة صلاة الضحى",
                             timeValue = uiState.duhaWindowText,
+                            icon = IslamicIcons.PrayerRug,
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onOpenPrayerDetails("nafilah_duha") }
@@ -415,6 +402,7 @@ fun HomeScreen(
                         AstronomicalWindowChip(
                             title = "الثلث الأخير من الليل",
                             timeValue = uiState.lastThirdText,
+                            icon = IslamicIcons.Lantern,
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onOpenPrayerDetails("nafilah_qiyam") }
@@ -428,6 +416,7 @@ fun HomeScreen(
                         AstronomicalWindowChip(
                             title = "منتصف الليل الشرعي",
                             timeValue = uiState.middleOfNightText,
+                            icon = IslamicIcons.Hilal,
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onOpenPrayerDetails("nafilah_witr") }
@@ -435,6 +424,7 @@ fun HomeScreen(
                         AstronomicalWindowChip(
                             title = "اتجاه القبلة",
                             timeValue = uiState.qiblaDirectionText,
+                            icon = IslamicIcons.Kaaba,
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable(onClick = onOpenQiblaCompass)
@@ -462,19 +452,11 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = stringResource(R.string.muezzin_voice_label),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            IslamicMedallionIconBadge(
+                                icon = IslamicIcons.AdhanSpeaker,
+                                size = 42.dp,
+                                contentDescription = stringResource(R.string.muezzin_voice_label)
+                            )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
@@ -730,9 +712,9 @@ private fun NextPrayerHeroCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.WbTwilight,
+                        imageVector = IslamicIcons.Lantern,
                         contentDescription = null,
-                        tint = GoldAccent,
+                        tint = TealPrimary,
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -802,7 +784,7 @@ private fun FardPrayerTimeRow(
             .fillMaxWidth()
             .background(bgColor)
             .clickable(onClick = onOpenDetails)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
             .testTag("home_fard_row_${row.key.id.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -811,6 +793,12 @@ private fun FardPrayerTimeRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
+            IslamicMedallionIconBadge(
+                icon = prayerIslamicIcon("fard", row.prayerId),
+                size = 36.dp,
+                isHighlighted = row.isNext
+            )
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = row.nameAr,
                 style = MaterialTheme.typography.titleSmall.copy(
@@ -871,26 +859,40 @@ private fun FardPrayerTimeRow(
 private fun AstronomicalWindowChip(
     title: String,
     timeValue: String,
+    icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
     RafiqCard(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            IslamicMedallionIconBadge(
+                icon = icon,
+                size = 34.dp,
+                useGoldTheme = true
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = timeValue,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = timeValue,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

@@ -54,16 +54,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -77,13 +77,13 @@ import com.example.ui.theme.GoldAccent
 import kotlinx.coroutines.delay
 
 /**
- * شاشة الترحيب السينمائية عند فتح التطبيق (الإصدار الهندسي v2.0):
- * 1. تشغّل الفيديو كاملاً بدون أي اقتصاص (Frame-Exact Fit) فوق خلفية زمردية متطابقة (#0E3B33).
- * 2. عند انتهاء الفيديو الطبيعي (STATE_ENDED / onCompletion)، تتلاشى طبقة الفيديو خلال 350ms
- *    لتستقر بسلاسة مطلقة وصفر قفزة بصرية على الإطار النهائي المطابق (img_intro_final_frame)، ثم تحرر موارد المشغل فوراً.
- * 3. تعرض نقش «مرحباً» واسم المستخدم بخط الرقعة العربي الأصيل مائلاً بزاوية فنية (-6°) مع حركة ظهور
- *    من اليمين إلى اليسار (RTL Reveal Mask) وتدرج عاجي-ذهبي وظل نحت عميق يحاكي ترحيب أجهزة iPhone.
- * 4. تدعم التخطي باللمس بعد 400ms عندما يكون الاسم محفوظاً لضمان سرعة الدخول.
+ * شاشة الترحيب السينمائية بملء الشاشة الكامل (Fullscreen Edge-to-Edge):
+ * 1. تشغّل الفيديو بملء الشاشة الكامل (CENTER_CROP) من الحافة للحافة بدون أي صورة خلفية منفصلة،
+ *    فلا تظهر أي حواف أو هلال مكسور أعلى أو أسفل الفيديو على أي مقاس شاشة.
+ * 2. عند انتهاء الفيديو الطبيعي، يتم التقاط وتجميد الإطار الأخير الفعلي من الفيديو نفسه (Bitmap)
+ *    أو تثبيت السطح على آخر إطار مع تحرير MediaPlayer، فيظهر الترحيب فوق آخر إطار في الفيديو مباشرةً
+ *    بصفر قفزة بصرية وصفر وميض أسود.
+ * 3. تعرض كلمة «مرحباً يا [الاسم]» باللون الأبيض النقي الكبير (#FFFFFF) مع ظل ناعم راقٍ وميلان فني (-6°).
  */
 @Composable
 fun WelcomeIntroOverlay(
@@ -96,22 +96,11 @@ fun WelcomeIntroOverlay(
     val focusManager = LocalFocusManager.current
 
     var videoFinished by remember { mutableStateOf(false) }
-    var releaseVideoResources by remember { mutableStateOf(false) }
+    var frozenLastFrame by remember { mutableStateOf<ImageBitmap?>(null) }
     var showGreetingCard by remember { mutableStateOf(false) }
     var canTouchSkip by remember { mutableStateOf(false) }
     var draftName by remember(savedUserName) { mutableStateOf(savedUserName) }
     var justConfirmedName by remember { mutableStateOf(false) }
-
-    val videoLayerAlpha by animateFloatAsState(
-        targetValue = if (videoFinished) 0f else 1f,
-        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-        finishedListener = { alpha ->
-            if (alpha == 0f) {
-                releaseVideoResources = true
-            }
-        },
-        label = "videoCrossfadeAlpha"
-    )
 
     val rtlRevealProgress by animateFloatAsState(
         targetValue = if (showGreetingCard) 1f else 0f,
@@ -119,7 +108,7 @@ fun WelcomeIntroOverlay(
         label = "rtlCalligraphyReveal"
     )
 
-    // Enable instant touch-to-skip after 400ms and provide a safety timeout only if hardware video decoder stalls (>10s)
+    // Enable instant touch-to-skip after 400ms and provide a safety timeout if hardware video decoder stalls (>10s)
     LaunchedEffect(Unit) {
         delay(400L)
         canTouchSkip = true
@@ -130,7 +119,7 @@ fun WelcomeIntroOverlay(
         }
     }
 
-    // When video completes naturally, reveal the slanted iPhone-style engraved greeting on the final frame
+    // When video completes naturally, reveal the slanted iPhone-style white greeting on the frozen last frame
     LaunchedEffect(videoFinished, savedUserName, justConfirmedName) {
         if (videoFinished) {
             showGreetingCard = true
@@ -141,7 +130,7 @@ fun WelcomeIntroOverlay(
         }
     }
 
-    // When the user types and confirms their name on first launch, showcase the engraved "مرحباً يا [الاسم]" then enter Home
+    // When the user types and confirms their name on first launch, showcase the white "مرحباً يا [الاسم]" then enter Home
     LaunchedEffect(justConfirmedName) {
         if (justConfirmedName) {
             showGreetingCard = true
@@ -176,30 +165,34 @@ fun WelcomeIntroOverlay(
             .testTag("welcome_intro_overlay"),
         contentAlignment = Alignment.Center
     ) {
-        // Layer 1 (Base): Final frame image permanently pre-loaded with identical Fit scaling so when the video
-        // crossfades out at completion, there is zero cropping, zero black flash, and zero visual jump.
-        Image(
-            painter = painterResource(R.drawable.img_intro_final_frame),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Layer 2: Uncropped Video Player (TextureView) with smooth 350ms alpha crossfade on completion
-        if (!releaseVideoResources) {
+        // Layer 1: Fullscreen Edge-to-Edge Video Player (TextureView with CENTER_CROP).
+        // Remains mounted until frozenLastFrame is captured so there is zero black flash.
+        if (frozenLastFrame == null) {
             SeamlessIntroVideoPlayer(
                 context = context,
-                onVideoCompleted = {
+                shouldFreezeNow = videoFinished,
+                onFrameFrozenAndCompleted = { capturedBitmap ->
+                    if (capturedBitmap != null) {
+                        frozenLastFrame = capturedBitmap
+                    }
                     videoFinished = true
                     showGreetingCard = true
                 },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(videoLayerAlpha)
+                modifier = Modifier.fillMaxSize()
             )
         }
 
-        // Layer 3: Subtle atmospheric vignette once greeting appears for crystal-clear engraved readability
+        // Layer 2: Exact Frozen Final Frame captured directly from the video TextureView
+        frozenLastFrame?.let { frameBitmap ->
+            Image(
+                bitmap = frameBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Layer 3: Subtle atmospheric vignette once greeting appears for crystal-clear pure-white readability
         if (showGreetingCard) {
             Box(
                 modifier = Modifier
@@ -207,9 +200,9 @@ fun WelcomeIntroOverlay(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(0x33041A16),
-                                Color(0x66041F1B),
-                                Color(0x55041A16)
+                                Color(0x40041A16),
+                                Color(0x75041F1B),
+                                Color(0x66041A16)
                             )
                         )
                     )
@@ -228,13 +221,13 @@ fun WelcomeIntroOverlay(
                 onClick = onDismissIntro,
                 shape = RoundedCornerShape(50),
                 color = Color(0x6604221E),
-                border = BorderStroke(0.9.dp, GoldAccent.copy(alpha = 0.65f)),
+                border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.55f)),
                 modifier = Modifier.testTag("welcome_skip_button")
             ) {
                 Text(
                     text = "تخطي للدخول",
                     style = MaterialTheme.typography.labelMedium.copy(
-                        color = Color(0xFFFFFDF7),
+                        color = Color.White,
                         fontWeight = FontWeight.Bold
                     ),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -242,7 +235,7 @@ fun WelcomeIntroOverlay(
             }
         }
 
-        // Layer 4: Slanted Engraved iPhone-Style Calligraphy Greeting ("مرحباً") & Name Input
+        // Layer 4: Slanted Pure-White Large iPhone-Style Calligraphy Greeting ("مرحباً") & Name Input
         AnimatedVisibility(
             visible = showGreetingCard,
             enter = fadeIn(animationSpec = tween(450)) + scaleIn(
@@ -266,10 +259,10 @@ fun WelcomeIntroOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Top ornamental golden-ivory bar
+                // Top ornamental pure-white accent bar
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = GoldAccent.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier
                         .widthIn(min = 76.dp, max = 104.dp)
                         .height(2.5.dp)
@@ -277,7 +270,7 @@ fun WelcomeIntroOverlay(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Slanted (-6°) iPhone-style RTL reveal calligraphy container
+                // Slanted (-6°) iPhone-style RTL reveal calligraphy container in pure bright white (#FFFFFF)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -287,9 +280,9 @@ fun WelcomeIntroOverlay(
                             val leftEdge = (size.width - revealWidth).coerceAtLeast(0f)
                             clipRect(
                                 left = leftEdge,
-                                top = -24f,
+                                top = -28f,
                                 right = size.width,
-                                bottom = size.height + 24f
+                                bottom = size.height + 28f
                             ) {
                                 this@drawWithContent.drawContent()
                             }
@@ -298,11 +291,12 @@ fun WelcomeIntroOverlay(
                     EngravedCalligraphyText(
                         text = if (activeDisplayName.isNotBlank()) "مرحباً يا" else "مرحباً بك",
                         fontFamily = ArefRuqaaFontFamily,
-                        fontSize = 52.sp,
-                        lineHeight = 76.sp,
+                        fontSize = 56.sp,
+                        lineHeight = 82.sp,
                         slantDegrees = -6f,
-                        useGoldenIvoryBrush = true,
-                        shadowColor = Color(0xDD021512),
+                        useGoldenIvoryBrush = false,
+                        solidColor = Color.White,
+                        shadowColor = Color(0xE6011411),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.testTag("welcome_engraved_heading")
                     )
@@ -311,11 +305,12 @@ fun WelcomeIntroOverlay(
                         EngravedCalligraphyText(
                             text = activeDisplayName,
                             fontFamily = ArefRuqaaFontFamily,
-                            fontSize = 44.sp,
-                            lineHeight = 66.sp,
+                            fontSize = 48.sp,
+                            lineHeight = 72.sp,
                             slantDegrees = -6f,
-                            useGoldenIvoryBrush = true,
-                            shadowColor = Color(0xDD021512),
+                            useGoldenIvoryBrush = false,
+                            solidColor = Color.White,
+                            shadowColor = Color(0xE6011411),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("welcome_engraved_user_name")
                         )
@@ -327,7 +322,7 @@ fun WelcomeIntroOverlay(
                 Text(
                     text = "رفيق الصلاة والسنن",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        color = Color(0xFFE8D2A6),
+                        color = Color.White.copy(alpha = 0.92f),
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
                     ),
@@ -340,8 +335,8 @@ fun WelcomeIntroOverlay(
                 if (savedUserName.isBlank() && !justConfirmedName) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0x73062621),
-                        border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.75f)),
+                        color = Color(0x80062621),
+                        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.7f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -350,9 +345,9 @@ fun WelcomeIntroOverlay(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "اختر اسمك ليُحفظ في ذاكرة التطبيق ويظهر منقوشاً في ترحيبك دائماً",
+                                text = "اختر اسمك ليُحفظ في ذاكرة التطبيق ويظهر باللون الأبيض في ترحيبك دائماً",
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = Color(0xFFFFFDF7)
+                                    color = Color.White
                                 ),
                                 textAlign = TextAlign.Center
                             )
@@ -364,7 +359,7 @@ fun WelcomeIntroOverlay(
                                     Text(
                                         text = "اكتب اسمك هنا (مثال: محمد أحمد…)",
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            color = Color.White.copy(alpha = 0.65f)
+                                            color = Color.White.copy(alpha = 0.7f)
                                         ),
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth()
@@ -374,19 +369,19 @@ fun WelcomeIntroOverlay(
                                     fontFamily = ArefRuqaaFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 24.sp,
-                                    color = Color(0xFFFFFDF7),
+                                    color = Color.White,
                                     textAlign = TextAlign.Center
                                 ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFFFFFDF7),
-                                    unfocusedBorderColor = GoldAccent.copy(alpha = 0.8f),
+                                    focusedBorderColor = Color.White,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.75f),
                                     focusedContainerColor = Color(0x33FFFFFF),
                                     unfocusedContainerColor = Color(0x1FFFFFFF),
-                                    cursorColor = Color(0xFFFFFDF7),
-                                    focusedTextColor = Color(0xFFFFFDF7),
-                                    unfocusedTextColor = Color(0xFFFFFDF7)
+                                    cursorColor = Color.White,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
                                 ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(
@@ -416,8 +411,8 @@ fun WelcomeIntroOverlay(
                                 enabled = draftName.trim().isNotBlank(),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = GoldAccent,
-                                    contentColor = Color(0xFF0B1F1B),
+                                    containerColor = Color.White,
+                                    contentColor = Color(0xFF0B2E28),
                                     disabledContainerColor = Color.White.copy(alpha = 0.25f),
                                     disabledContentColor = Color.White.copy(alpha = 0.55f)
                                 ),
@@ -430,7 +425,7 @@ fun WelcomeIntroOverlay(
                                     text = "حفظ الاسم والدخول",
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0B1F1B)
+                                        color = Color(0xFF0B2E28)
                                     )
                                 )
                             }
@@ -442,7 +437,7 @@ fun WelcomeIntroOverlay(
                                 Text(
                                     text = "الدخول للرئيسية الآن",
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        color = Color(0xFFFFFDF7).copy(alpha = 0.9f)
+                                        color = Color.White.copy(alpha = 0.92f)
                                     )
                                 )
                             }
@@ -457,7 +452,7 @@ fun WelcomeIntroOverlay(
                         HorizontalDivider(
                             modifier = Modifier.weight(1f),
                             thickness = 1.dp,
-                            color = GoldAccent.copy(alpha = 0.75f)
+                            color = Color.White.copy(alpha = 0.75f)
                         )
                     }
                 }
@@ -469,16 +464,41 @@ fun WelcomeIntroOverlay(
 @Composable
 private fun SeamlessIntroVideoPlayer(
     context: Context,
-    onVideoCompleted: () -> Unit,
+    shouldFreezeNow: Boolean,
+    onFrameFrozenAndCompleted: (ImageBitmap?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val mediaPlayerRef = remember { mutableStateOf<MediaPlayer?>(null) }
+    val textureViewRef = remember { mutableStateOf<TextureView?>(null) }
+    val hasFrozenRef = remember { mutableStateOf(false) }
+
+    fun captureCurrentFrameAndRelease() {
+        if (hasFrozenRef.value) return
+        hasFrozenRef.value = true
+        val captured = runCatching {
+            val tv = textureViewRef.value
+            if (tv != null && tv.isAvailable && tv.width > 0 && tv.height > 0) {
+                tv.bitmap?.asImageBitmap()
+            } else {
+                null
+            }
+        }.getOrNull()
+        runCatching { mediaPlayerRef.value?.pause() }
+        onFrameFrozenAndCompleted(captured)
+    }
+
+    LaunchedEffect(shouldFreezeNow) {
+        if (shouldFreezeNow && !hasFrozenRef.value) {
+            captureCurrentFrameAndRelease()
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
             runCatching { mediaPlayerRef.value?.stop() }
             runCatching { mediaPlayerRef.value?.release() }
             mediaPlayerRef.value = null
+            textureViewRef.value = null
         }
     }
 
@@ -486,6 +506,7 @@ private fun SeamlessIntroVideoPlayer(
         modifier = modifier,
         factory = { ctx ->
             TextureView(ctx).apply {
+                textureViewRef.value = this
                 isOpaque = false
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(
@@ -511,7 +532,7 @@ private fun SeamlessIntroVideoPlayer(
                             val volume = if (isNormalRinger) 0.75f else 0f
                             mp.setVolume(volume, volume)
                             mp.setOnPreparedListener { player ->
-                                applyUncroppedFitTransform(
+                                applyCenterCropTransform(
                                     textureView = this@apply,
                                     viewWidth = width,
                                     viewHeight = height,
@@ -521,7 +542,7 @@ private fun SeamlessIntroVideoPlayer(
                                 player.start()
                             }
                             mp.setOnVideoSizeChangedListener { _, vWidth, vHeight ->
-                                applyUncroppedFitTransform(
+                                applyCenterCropTransform(
                                     textureView = this@apply,
                                     viewWidth = this@apply.width,
                                     viewHeight = this@apply.height,
@@ -530,15 +551,15 @@ private fun SeamlessIntroVideoPlayer(
                                 )
                             }
                             mp.setOnCompletionListener {
-                                onVideoCompleted()
+                                captureCurrentFrameAndRelease()
                             }
                             mp.setOnErrorListener { _, _, _ ->
-                                onVideoCompleted()
+                                captureCurrentFrameAndRelease()
                                 true
                             }
                             mp.prepareAsync()
                         }.onFailure {
-                            onVideoCompleted()
+                            captureCurrentFrameAndRelease()
                         }
                     }
 
@@ -548,7 +569,7 @@ private fun SeamlessIntroVideoPlayer(
                         height: Int
                     ) {
                         val player = mediaPlayerRef.value ?: return
-                        applyUncroppedFitTransform(
+                        applyCenterCropTransform(
                             textureView = this@apply,
                             viewWidth = width,
                             viewHeight = height,
@@ -573,11 +594,10 @@ private fun SeamlessIntroVideoPlayer(
 }
 
 /**
- * Applies exact uncropped Fit-Center transform to the TextureView so that 100% of the video frame
- * is visible without any edge cropping on tall 20:9 / 19.5:9 displays and matches ContentScale.Fit
- * on img_intro_final_frame pixel-for-pixel.
+ * Applies full-screen edge-to-edge Center-Crop transform to the TextureView so that the video
+ * fills 100% of the screen width and height seamlessly without any letterbox or pillarbox bars.
  */
-private fun applyUncroppedFitTransform(
+private fun applyCenterCropTransform(
     textureView: TextureView,
     viewWidth: Int,
     viewHeight: Int,
@@ -591,13 +611,13 @@ private fun applyUncroppedFitTransform(
     val scaleX: Float
     val scaleY: Float
     if (videoAspect > viewAspect) {
-        // Video is wider than view: fit width (scaleX = 1f), letterbox height proportionally
-        scaleX = 1f
-        scaleY = viewAspect / videoAspect
-    } else {
-        // Video is taller/narrower than view: fit height (scaleY = 1f), pillarbox width proportionally
+        // Video is wider than screen: match full height and scale width proportionally to fill edge-to-edge
         scaleX = videoAspect / viewAspect
         scaleY = 1f
+    } else {
+        // Video is taller than screen: match full width and scale height proportionally to fill edge-to-edge
+        scaleX = 1f
+        scaleY = viewAspect / videoAspect
     }
 
     val pivotX = viewWidth / 2f

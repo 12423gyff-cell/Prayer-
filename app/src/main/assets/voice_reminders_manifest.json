@@ -1,277 +1,307 @@
 {
   "schema_version": "2.0",
-  "status": "verified_bundled_voice_clips",
-  "note": "فهرس الأذكار والتنبيهات الصوتية المدمجة بنبرة الشيخ الداعية (27 مقطعاً مصنفاً زمنياً وسياقياً مع حماية أوقات الصلاة ومنع الإزعاج).",
+  "category": "voice_reminders",
+  "title_ar": "التذكيرات الصوتية الإسلامية — الجودة الأصلية",
   "clips": [
     {
       "id": "dhikr_01",
-      "title_ar": "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
+      "title_ar": "يَا عَبْدَ اللهِ، صَلِّ عَلَى النَّبِيِّ ﷺ، يُكْفَ هَمُّكَ وَيُغْفَرْ ذَنْبُكَ",
       "category": "dhikr",
       "time_context": "salawat",
-      "file_name": "dhikr_01.mp3",
-      "path": "audio/voice_reminders/dhikr_01.mp3",
-      "duration_ms": 6110,
-      "file_size_bytes": 73710
+      "file_name": "dhikr_01.wav",
+      "path": "audio/voice_reminders/dhikr_01.wav",
+      "duration_ms": 8400,
+      "file_size_bytes": 403244
     },
     {
       "id": "dhikr_02",
-      "title_ar": "لا تَنْسَ الصَّلَاةَ عَلَى النَّبِيِّ ﷺ",
+      "title_ar": "رَعَاكَ اللهُ، لَا تَغْفُلْ عَنِ الصَّلَاةِ عَلَى خَيْرِ الْبَرِيَّةِ ﷺ",
       "category": "dhikr",
       "time_context": "salawat",
-      "file_name": "dhikr_02.mp3",
-      "path": "audio/voice_reminders/dhikr_02.mp3",
-      "duration_ms": 5090,
-      "file_size_bytes": 61485
+      "file_name": "dhikr_02.wav",
+      "path": "audio/voice_reminders/dhikr_02.wav",
+      "duration_ms": 6580,
+      "file_size_bytes": 315884
     },
     {
       "id": "dhikr_03",
-      "title_ar": "صَلَّى اللهُ وَسَلَّمَ وَبَارَكَ عَلَى نَبِيِّنَا مُحَمَّدٍ",
+      "title_ar": "طَيِّبْ أَنْفَاسَكَ بِالصَّلَاةِ وَالسَّلَامِ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
       "category": "dhikr",
       "time_context": "salawat",
-      "file_name": "dhikr_03.mp3",
-      "path": "audio/voice_reminders/dhikr_03.mp3",
-      "duration_ms": 4990,
-      "file_size_bytes": 60231
+      "file_name": "dhikr_03.wav",
+      "path": "audio/voice_reminders/dhikr_03.wav",
+      "duration_ms": 6340,
+      "file_size_bytes": 304364
     },
     {
       "id": "dhikr_04",
-      "title_ar": "سُبْحَانَ اللهِ وَبِحَمْدِهِ، سُبْحَانَ اللهِ الْعَظِيمِ",
+      "title_ar": "اسْمَعْ يَا عَبْدَ اللهِ؛ ثَقِّلْ مِيزَانَكَ: سُبْحَانَ اللهِ وَبِحَمْدِهِ، سُبْحَانَ اللهِ الْعَظِيمِ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_04.mp3",
-      "path": "audio/voice_reminders/dhikr_04.mp3",
-      "duration_ms": 5150,
-      "file_size_bytes": 62111
+      "file_name": "dhikr_04.wav",
+      "path": "audio/voice_reminders/dhikr_04.wav",
+      "duration_ms": 8120,
+      "file_size_bytes": 389804
     },
     {
       "id": "dhikr_05",
-      "title_ar": "سُبْحَانَ اللهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللهُ، وَاللهُ أَكْبَرُ",
+      "title_ar": "اغْرِسْ لِنَفْسِكَ فِي الْجَنَّةِ: سُبْحَانَ اللهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللهُ، وَاللهُ أَكْبَرُ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_05.mp3",
-      "path": "audio/voice_reminders/dhikr_05.mp3",
-      "duration_ms": 7180,
-      "file_size_bytes": 86562
+      "file_name": "dhikr_05.wav",
+      "path": "audio/voice_reminders/dhikr_05.wav",
+      "duration_ms": 9120,
+      "file_size_bytes": 437804
     },
     {
       "id": "dhikr_06",
-      "title_ar": "أَكْثِرْ مِنَ الِاسْتِغْفَارِ؛ فَإِنَّ فِي الِاسْتِغْفَارِ خَيْرًا وَبَرَكَةً",
+      "title_ar": "يَا عَبْدَ اللهِ، دَاوِ ذُنُوبَكَ بِالِاسْتِغْفَارِ، فَإِنَّهُ مِفْتَاحُ الْبَرَكَةِ وَالْفَرَجِ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_06.mp3",
-      "path": "audio/voice_reminders/dhikr_06.mp3",
-      "duration_ms": 5510,
-      "file_size_bytes": 66500
+      "file_name": "dhikr_06.wav",
+      "path": "audio/voice_reminders/dhikr_06.wav",
+      "duration_ms": 6620,
+      "file_size_bytes": 317804
     },
     {
       "id": "dhikr_07",
-      "title_ar": "أَسْتَغْفِرُ اللهَ وَأَتُوبُ إِلَيْهِ",
+      "title_ar": "انْكَسِرْ لِرَبِّكَ وَقُلْ صَادِقًا: أَسْتَغْفِرُ اللهَ وَأَتُوبُ إِلَيْهِ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_07.mp3",
-      "path": "audio/voice_reminders/dhikr_07.mp3",
-      "duration_ms": 3400,
-      "file_size_bytes": 41109
+      "file_name": "dhikr_07.wav",
+      "path": "audio/voice_reminders/dhikr_07.wav",
+      "duration_ms": 5600,
+      "file_size_bytes": 268844
     },
     {
       "id": "dhikr_08",
-      "title_ar": "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ",
+      "title_ar": "يَا مَنْ أَثْقَلَهُ الْهَمُّ، تَبَرَّأْ مِنْ حَوْلِكَ وَقُلْ: لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_08.mp3",
-      "path": "audio/voice_reminders/dhikr_08.mp3",
-      "duration_ms": 3660,
-      "file_size_bytes": 44244
+      "file_name": "dhikr_08.wav",
+      "path": "audio/voice_reminders/dhikr_08.wav",
+      "duration_ms": 6670,
+      "file_size_bytes": 320204
     },
     {
       "id": "dhikr_09",
-      "title_ar": "رَطِّبْ لِسَانَكَ بِذِكْرِ اللهِ",
+      "title_ar": "الذِّكْرُ لِلْقَلْبِ كَالْمَاءِ لِلسَّمَكِ، فَرَطِّبْ لِسَانَكَ بِذِكْرِ اللهِ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_09.mp3",
-      "path": "audio/voice_reminders/dhikr_09.mp3",
-      "duration_ms": 3470,
-      "file_size_bytes": 42049
+      "file_name": "dhikr_09.wav",
+      "path": "audio/voice_reminders/dhikr_09.wav",
+      "duration_ms": 5620,
+      "file_size_bytes": 269804
     },
     {
       "id": "dhikr_10",
-      "title_ar": "خُذْ مِنْ وَقْتِكَ لَحَظَاتٍ لِذِكْرِ اللهِ",
+      "title_ar": "رَعَاكَ اللهُ، أَعْظَمُ مَا يُحْيِي الْقَلْبَ لَحْظَةُ صِدْقٍ تَذْكُرُ فِيهَا مَوْلَاكَ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_10.mp3",
-      "path": "audio/voice_reminders/dhikr_10.mp3",
-      "duration_ms": 4000,
-      "file_size_bytes": 48319
+      "file_name": "dhikr_10.wav",
+      "path": "audio/voice_reminders/dhikr_10.wav",
+      "duration_ms": 6230,
+      "file_size_bytes": 299082
     },
     {
       "id": "dhikr_11",
-      "title_ar": "لَا تَنْسَ أَذْكَارَ الصَّبَاحِ، فَفِي الذِّكْرِ طُمَأْنِينَةٌ لِلْقَلْبِ",
+      "title_ar": "أَصْبَحْتَ فِي عَافِيَةٍ يَا عَبْدَ اللهِ، فَحَصِّنْ يَوْمَكَ بِأَذْكَارِ الصَّبَاحِ",
       "category": "dhikr",
       "time_context": "morning",
-      "file_name": "dhikr_11.mp3",
-      "path": "audio/voice_reminders/dhikr_11.mp3",
-      "duration_ms": 5960,
-      "file_size_bytes": 71829
+      "file_name": "dhikr_11.wav",
+      "path": "audio/voice_reminders/dhikr_11.wav",
+      "duration_ms": 5280,
+      "file_size_bytes": 253484
     },
     {
       "id": "dhikr_12",
-      "title_ar": "حَانَ وَقْتُ أَذْكَارِ الصَّبَاحِ؛ فَاجْعَلْ لِيَوْمِكَ بَدْءًا بِذِكْرِ اللهِ",
+      "title_ar": "اسْمَعْ يَا رَعَاكَ اللهُ؛ افْتَتِحْ صَبَاحَكَ بِذِكْرِ اللهِ، تَفُزْ بِحِفْظِهِ",
       "category": "dhikr",
       "time_context": "morning",
-      "file_name": "dhikr_12.mp3",
-      "path": "audio/voice_reminders/dhikr_12.mp3",
-      "duration_ms": 5980,
-      "file_size_bytes": 72143
+      "file_name": "dhikr_12.wav",
+      "path": "audio/voice_reminders/dhikr_12.wav",
+      "duration_ms": 6530,
+      "file_size_bytes": 313484
     },
     {
       "id": "dhikr_13",
-      "title_ar": "لَا تَنْسَ أَذْكَارَ الْمَسَاءِ، وَاخْتِمْ يَوْمَكَ بِذِكْرِ اللهِ",
+      "title_ar": "أَقْبَلَ الْمَسَاءُ يَا عَبْدَ اللهِ، فَحَصِّنْ نَفْسَكَ بِأَذْكَارِهِ، وَاخْتِمْ نَهَارَكَ بِذِكْرٍ",
       "category": "dhikr",
       "time_context": "evening",
-      "file_name": "dhikr_13.mp3",
-      "path": "audio/voice_reminders/dhikr_13.mp3",
-      "duration_ms": 5590,
-      "file_size_bytes": 67440
+      "file_name": "dhikr_13.wav",
+      "path": "audio/voice_reminders/dhikr_13.wav",
+      "duration_ms": 7230,
+      "file_size_bytes": 347084
     },
     {
       "id": "dhikr_14",
-      "title_ar": "مَعَ هُدُوءِ الْمَسَاءِ، لَا تَنْسَ نَصِيبَكَ مِنْ ذِكْرِ اللهِ",
+      "title_ar": "فِي سُكُونِ الْمَسَاءِ، لَا تَحْرِمْ قَلْبَكَ حَظَّهُ مِنْ ذِكْرِ اللهِ",
       "category": "dhikr",
       "time_context": "evening",
-      "file_name": "dhikr_14.mp3",
-      "path": "audio/voice_reminders/dhikr_14.mp3",
-      "duration_ms": 5510,
-      "file_size_bytes": 66500
+      "file_name": "dhikr_14.wav",
+      "path": "audio/voice_reminders/dhikr_14.wav",
+      "duration_ms": 5190,
+      "file_size_bytes": 249164
     },
     {
       "id": "dhikr_15",
-      "title_ar": "حَافِظْ عَلَى صَلَاتِكَ؛ فَهِيَ أَعْظَمُ مَا تَحْفَظُ بِهِ يَوْمَكَ",
+      "title_ar": "اتَّقِ اللهَ فِي صَلَاتِكَ يَا عَبْدَ اللهِ، فَبِقَدْرِ حِفْظِكَ لَهَا يُحْفَظُ دِينُكَ",
       "category": "prayer_prep",
       "time_context": "prayer_prep",
-      "file_name": "dhikr_15.mp3",
-      "path": "audio/voice_reminders/dhikr_15.mp3",
-      "duration_ms": 5670,
-      "file_size_bytes": 68381
+      "file_name": "dhikr_15.wav",
+      "path": "audio/voice_reminders/dhikr_15.wav",
+      "duration_ms": 6430,
+      "file_size_bytes": 308684
     },
     {
       "id": "dhikr_16",
-      "title_ar": "إِنْ تَيَسَّرَ لَكَ، فَصَلِّ الضُّحَى، وَاغْتَنِمْ وَقْتَهَا",
+      "title_ar": "إِذَا نُودِيَ لِلصَّلَاةِ، فَدَعِ الدُّنْيَا وَأَقْبِلْ عَلَى رَبِّكَ بِقَلْبٍ حَاضِرٍ",
       "category": "prayer_prep",
-      "time_context": "duha",
-      "file_name": "dhikr_16.mp3",
-      "path": "audio/voice_reminders/dhikr_16.mp3",
-      "duration_ms": 5330,
-      "file_size_bytes": 64306
+      "time_context": "prayer_prep",
+      "file_name": "dhikr_16.wav",
+      "path": "audio/voice_reminders/dhikr_16.wav",
+      "duration_ms": 5770,
+      "file_size_bytes": 277004
     },
     {
       "id": "dhikr_17",
-      "title_ar": "اجْعَلْ لَكَ نَصِيبًا مِنْ قِيَامِ اللَّيْلِ، وَلَوْ رَكَعَاتٍ يَسِيرَةً",
+      "title_ar": "يَا عَبْدَ اللهِ، لَا تُفَرِّطْ فِي سُنَّةِ الْفَجْرِ؛ فَهِيَ خَيْرٌ مِنَ الدُّنْيَا وَمَا فِيهَا",
       "category": "prayer_prep",
-      "time_context": "night_qiyam",
-      "file_name": "dhikr_17.mp3",
-      "path": "audio/voice_reminders/dhikr_17.mp3",
-      "duration_ms": 5640,
-      "file_size_bytes": 68067
+      "time_context": "morning",
+      "file_name": "dhikr_17.wav",
+      "path": "audio/voice_reminders/dhikr_17.wav",
+      "duration_ms": 6520,
+      "file_size_bytes": 313004
     },
     {
       "id": "dhikr_18",
-      "title_ar": "لَا تَنْسَ وِرْدَكَ مِنَ الْقُرْآنِ، وَلَوْ آيَاتٍ قَلِيلَةً",
-      "category": "dhikr",
-      "time_context": "anytime",
-      "file_name": "dhikr_18.mp3",
-      "path": "audio/voice_reminders/dhikr_18.mp3",
-      "duration_ms": 5410,
-      "file_size_bytes": 65246
+      "title_ar": "بَادِرْ يَا رَعَاكَ اللهُ إِلَى الضُّحَى، فَهِيَ صَلَاةُ الْأَوَّابِينَ",
+      "category": "prayer_prep",
+      "time_context": "duha",
+      "file_name": "dhikr_18.wav",
+      "path": "audio/voice_reminders/dhikr_18.wav",
+      "duration_ms": 5370,
+      "file_size_bytes": 257804
     },
     {
       "id": "dhikr_19",
-      "title_ar": "قَبْلَ أَنْ تَنَامَ، لَا تَنْسَ أَذْكَارَ النَّوْمِ",
-      "category": "dhikr",
-      "time_context": "bedtime",
-      "file_name": "dhikr_19.mp3",
-      "path": "audio/voice_reminders/dhikr_19.mp3",
-      "duration_ms": 4410,
-      "file_size_bytes": 53334
+      "title_ar": "شَرَفُ الْمُؤْمِنِ قِيَامُهُ بِاللَّيْلِ، فَقُمْ لِرَبِّكَ وَلَوْ بِرَكَعَاتٍ يَسِيرَةٍ",
+      "category": "prayer_prep",
+      "time_context": "night_qiyam",
+      "file_name": "dhikr_19.wav",
+      "path": "audio/voice_reminders/dhikr_19.wav",
+      "duration_ms": 6130,
+      "file_size_bytes": 294284
     },
     {
       "id": "dhikr_20",
-      "title_ar": "اخْتِمْ يَوْمَكَ بِالِاسْتِغْفَارِ وَذِكْرِ اللهِ",
+      "title_ar": "يَا عَبْدَ اللهِ، لَا تَهْجُرْ كِتَابَ رَبِّكَ، فَفِيهِ حَيَاةُ قَلْبِكَ وَنُورُ صَدْرِكَ",
       "category": "dhikr",
-      "time_context": "bedtime",
-      "file_name": "dhikr_20.mp3",
-      "path": "audio/voice_reminders/dhikr_20.mp3",
-      "duration_ms": 4020,
-      "file_size_bytes": 48632
+      "time_context": "anytime",
+      "file_name": "dhikr_20.wav",
+      "path": "audio/voice_reminders/dhikr_20.wav",
+      "duration_ms": 6420,
+      "file_size_bytes": 308202
     },
     {
       "id": "dhikr_21",
-      "title_ar": "اللَّهُمَّ أَعِنَّا عَلَى ذِكْرِكَ، وَشُكْرِكَ، وَحُسْنِ عِبَادَتِكَ",
-      "category": "dua",
-      "time_context": "anytime",
-      "file_name": "dhikr_21.mp3",
-      "path": "audio/voice_reminders/dhikr_21.mp3",
-      "duration_ms": 6190,
-      "file_size_bytes": 74650
+      "title_ar": "إِذَا أَوَيْتَ إِلَى فِرَاشِكَ يَا رَعَاكَ اللهُ، فَحَصِّنْ مَنَامَكَ بِأَذْكَارِ النَّوْمِ",
+      "category": "dhikr",
+      "time_context": "bedtime",
+      "file_name": "dhikr_21.wav",
+      "path": "audio/voice_reminders/dhikr_21.wav",
+      "duration_ms": 5890,
+      "file_size_bytes": 282764
     },
     {
       "id": "dhikr_22",
-      "title_ar": "اللَّهُمَّ اغْفِرْ لَنَا، وَارْحَمْنَا، وَاهْدِنَا، وَعَافِنَا وَارْزُقْنَا",
-      "category": "dua",
-      "time_context": "anytime",
-      "file_name": "dhikr_22.mp3",
-      "path": "audio/voice_reminders/dhikr_22.mp3",
-      "duration_ms": 6660,
-      "file_size_bytes": 80293
+      "title_ar": "لَا تَطْوِ صَحِيفَةَ يَوْمِكَ إِلَّا بِاسْتِغْفَارٍ يَمْحُو الزَّلَلَ",
+      "category": "dhikr",
+      "time_context": "bedtime",
+      "file_name": "dhikr_22.wav",
+      "path": "audio/voice_reminders/dhikr_22.wav",
+      "duration_ms": 5430,
+      "file_size_bytes": 260682
     },
     {
       "id": "dhikr_23",
-      "title_ar": "اللَّهُمَّ إِنَّا نَسْأَلُكَ قَلْبًا خَاشِعًا، وَلِسَانًا ذَاكِرًا، وَعَمَلًا صَالِحًا",
+      "title_ar": "تَضَرَّعْ إِلَى مَوْلَاكَ: اللَّهُمَّ أَعِنَّا عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ",
       "category": "dua",
       "time_context": "anytime",
-      "file_name": "dhikr_23.mp3",
-      "path": "audio/voice_reminders/dhikr_23.mp3",
-      "duration_ms": 7370,
-      "file_size_bytes": 88756
+      "file_name": "dhikr_23.wav",
+      "path": "audio/voice_reminders/dhikr_23.wav",
+      "duration_ms": 6910,
+      "file_size_bytes": 331724
     },
     {
       "id": "dhikr_24",
-      "title_ar": "لَا تَحْقِرْ مِنَ الْخَيْرِ شَيْئًا؛ فَإِنَّ الْقَلِيلَ مَعَ الْمُدَاوَمَةِ عَظِيمٌ",
-      "category": "dhikr",
+      "title_ar": "اسْأَلْ رَبَّكَ بِصِدْقٍ: اللَّهُمَّ اغْفِرْ لَنَا وَارْحَمْنَا وَاهْدِنَا وَعَافِنَا وَارْزُقْنَا",
+      "category": "dua",
       "time_context": "anytime",
-      "file_name": "dhikr_24.mp3",
-      "path": "audio/voice_reminders/dhikr_24.mp3",
-      "duration_ms": 6090,
-      "file_size_bytes": 73396
+      "file_name": "dhikr_24.wav",
+      "path": "audio/voice_reminders/dhikr_24.wav",
+      "duration_ms": 8580,
+      "file_size_bytes": 411884
     },
     {
       "id": "dhikr_25",
-      "title_ar": "اجْعَلْ لِسَانَكَ مَشْغُولًا بِالْخَيْرِ، وَقَلْبَكَ مُعَلَّقًا بِاللهِ",
-      "category": "dhikr",
+      "title_ar": "ارْفَعْ حَاجَتَكَ إِلَى اللهِ: اللَّهُمَّ إِنَّا نَسْأَلُكَ قَلْبًا خَاشِعًا وَلِسَانًا ذَاكِرًا",
+      "category": "dua",
       "time_context": "anytime",
-      "file_name": "dhikr_25.mp3",
-      "path": "audio/voice_reminders/dhikr_25.mp3",
-      "duration_ms": 5880,
-      "file_size_bytes": 70889
+      "file_name": "dhikr_25.wav",
+      "path": "audio/voice_reminders/dhikr_25.wav",
+      "duration_ms": 7790,
+      "file_size_bytes": 373966
     },
     {
       "id": "dhikr_26",
-      "title_ar": "اذْكُرِ اللهَ فِي سِرِّكَ، يَطْمَئِنَّ قَلْبُكَ",
+      "title_ar": "اسْمَعْ يَا عَبْدَ اللهِ؛ قَلِيلٌ دَائِمٌ خَيْرٌ مِنْ كَثِيرٍ مُنْقَطِعٍ، فَلَا تَحْقِرَنَّ مِنَ الْخَيْرِ شَيْئًا",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_26.mp3",
-      "path": "audio/voice_reminders/dhikr_26.mp3",
-      "duration_ms": 4750,
-      "file_size_bytes": 57409
+      "file_name": "dhikr_26.wav",
+      "path": "audio/voice_reminders/dhikr_26.wav",
+      "duration_ms": 8340,
+      "file_size_bytes": 400364
     },
     {
       "id": "dhikr_27",
-      "title_ar": "مَا أَجْمَلَ أَنْ يَبْقَى لِسَانُكَ ذَاكِرًا، وَقَلْبُكَ شَاكِرًا",
+      "title_ar": "نَفْسُكَ إِنْ لَمْ تَشْغَلْهَا بِالْحَقِّ شَغَلَتْكَ بِالْبَاطِلِ، فَاشْغَلْ لِسَانَكَ بِذِكْرِ اللهِ",
       "category": "dhikr",
       "time_context": "anytime",
-      "file_name": "dhikr_27.mp3",
-      "path": "audio/voice_reminders/dhikr_27.mp3",
-      "duration_ms": 5620,
-      "file_size_bytes": 67754
+      "file_name": "dhikr_27.wav",
+      "path": "audio/voice_reminders/dhikr_27.wav",
+      "duration_ms": 6560,
+      "file_size_bytes": 314924
+    },
+    {
+      "id": "dhikr_28",
+      "title_ar": "اجْعَلْ لَكَ خَبِيئَةً مِنْ ذِكْرِ اللهِ فِي سِرِّكَ، يَطْمَئِنَّ قَلْبُكَ",
+      "category": "dhikr",
+      "time_context": "anytime",
+      "file_name": "dhikr_28.wav",
+      "path": "audio/voice_reminders/dhikr_28.wav",
+      "duration_ms": 5100,
+      "file_size_bytes": 244844
+    },
+    {
+      "id": "dhikr_29",
+      "title_ar": "طُوبَى لِقَلْبٍ عَامِرٍ بِالشُّكْرِ، وَلِسَانٍ لَاهِجٍ بِالذِّكْرِ",
+      "category": "dhikr",
+      "time_context": "anytime",
+      "file_name": "dhikr_29.wav",
+      "path": "audio/voice_reminders/dhikr_29.wav",
+      "duration_ms": 4950,
+      "file_size_bytes": 237644
+    },
+    {
+      "id": "dhikr_30",
+      "title_ar": "بَارَكَ اللهُ فِي عُمُرِكَ يَا عَبْدَ اللهِ، وَجَعَلَ أَيَّامَكَ عَامِرَةً بِطَاعَتِهِ",
+      "category": "dhikr",
+      "time_context": "anytime",
+      "file_name": "dhikr_30.wav",
+      "path": "audio/voice_reminders/dhikr_30.wav",
+      "duration_ms": 6380,
+      "file_size_bytes": 306284
     }
   ]
 }

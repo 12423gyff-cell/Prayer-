@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FolderOpen
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
@@ -125,6 +127,8 @@ import com.example.scheduler.DevicePermissionStatus
 import com.example.scheduler.NotificationHelper
 import com.example.scheduler.PermissionStatusChecker
 import com.example.ui.components.EngravedCalligraphyText
+import com.example.ui.components.IslamicIcons
+import com.example.ui.components.IslamicMedallionIconBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.VoiceReminderSettingsCard
 import com.example.ui.theme.GoldAccent
@@ -279,9 +283,7 @@ fun SettingsScreen(
     ).count { it }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -291,60 +293,49 @@ fun SettingsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top Header (with Back arrow when inside a sub-page)
+            // Top Header (with Back arrow when inside a sub-page — no wrapping text button)
             item(key = "settings_header_${activeSubPage.name}") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (activeSubPage != SettingsSubPage.HUB) {
-                            IconButton(
-                                onClick = { activeSubPage = SettingsSubPage.HUB },
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("settings_subpage_back_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "رجوع",
-                                    tint = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        EngravedCalligraphyText(
-                            text = activeSubPage.titleAr,
-                            fontSize = 26.sp,
-                            lineHeight = 40.sp,
-                            solidColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("settings_page_title")
-                        )
-                    }
-
                     if (activeSubPage != SettingsSubPage.HUB) {
-                        TextButton(onClick = { activeSubPage = SettingsSubPage.HUB }) {
-                            Text(
-                                text = "كل الإعدادات",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
+                        IconButton(
+                            onClick = { activeSubPage = SettingsSubPage.HUB },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("settings_subpage_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "رجوع",
+                                tint = MaterialTheme.colorScheme.onBackground
                             )
                         }
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
+                    EngravedCalligraphyText(
+                        text = activeSubPage.titleAr,
+                        fontSize = 25.sp,
+                        lineHeight = 38.sp,
+                        solidColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_page_title")
+                    )
                 }
             }
 
             when (activeSubPage) {
                 SettingsSubPage.HUB -> {
-                    // Clean, Ultra-Fast Hub Cards (Matching Reference Image 1796071933511)
+                    // Clean, Ultra-Fast Hub Cards with Bespoke Islamic Iconography
                     item(key = "hub_quick_tools") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             HubQuickShortcutCard(
-                                icon = Icons.Filled.Explore,
+                                icon = IslamicIcons.Kaaba,
                                 title = "بوصلة القبلة",
                                 subtitle = "الاتجاه والمعايرة",
                                 onClick = onOpenQiblaCompass,
@@ -353,7 +344,7 @@ fun SettingsScreen(
                                     .testTag("settings_hub_qibla_shortcut")
                             )
                             HubQuickShortcutCard(
-                                icon = Icons.Filled.CalendarMonth,
+                                icon = IslamicIcons.HijriCalendar,
                                 title = "جدول المواقيت",
                                 subtitle = "الإمساكية الشهرية",
                                 onClick = onOpenMonthlyTimetable,
@@ -367,7 +358,7 @@ fun SettingsScreen(
                     item(key = "hub_main_navigation_list") {
                         RafiqCard(modifier = Modifier.fillMaxWidth()) {
                             SettingsHubNavRow(
-                                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                icon = IslamicIcons.AdhanSpeaker,
                                 title = "صوت الأذان والمؤذنين",
                                 valuePreview = "$selectedMuezzinName • ${audioManifest.muezzins.size} مؤذناً",
                                 testTag = "hub_row_adhan_sounds",
@@ -378,7 +369,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
                             SettingsHubNavRow(
-                                icon = Icons.Filled.Calculate,
+                                icon = IslamicIcons.RubElHizb,
                                 title = "طريقة الحساب والمذهب الفقهي",
                                 valuePreview = "${settings.calculationMethod.labelAr} • ${settings.asrMadhhab.labelAr}",
                                 testTag = "hub_row_calculation",
@@ -389,7 +380,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
                             SettingsHubNavRow(
-                                icon = Icons.Filled.Tune,
+                                icon = IslamicIcons.Hilal,
                                 title = "تعديل أوقات الصلاة والتاريخ الهجري",
                                 valuePreview = "فروق الدقائق (±60 د) • الهجري (${if (settings.hijriAdjustmentDays >= 0) "+${settings.hijriAdjustmentDays}" else "${settings.hijriAdjustmentDays}"} يوم)",
                                 testTag = "hub_row_adjust_times",
@@ -400,7 +391,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
                             SettingsHubNavRow(
-                                icon = Icons.Filled.AccessTime,
+                                icon = IslamicIcons.Mosque,
                                 title = "العد التنازلي للإقامة وصلاة الإشراق",
                                 valuePreview = if (settings.iqamahEnabled) "شريط وصوت الإقامة مفعّل • الإشراق +${settings.ishraqOffsetMinutes} د" else "الإقامة متوقفة",
                                 testTag = "hub_row_iqamah",
@@ -411,7 +402,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
                             SettingsHubNavRow(
-                                icon = Icons.Filled.GraphicEq,
+                                icon = IslamicIcons.DuaHands,
                                 title = "التذكير الصوتي الذكي والتنبيه المسبق",
                                 valuePreview = if (voiceReminderUiState.enabled) "مفعّل (مع حارس الصلاة وعند فتح الشاشة)" else "اضغط لتفعيل الأذكار الصوتية الذكية",
                                 testTag = "hub_row_voice_reminders",
@@ -422,7 +413,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
                             SettingsHubNavRow(
-                                icon = Icons.Filled.LocationOn,
+                                icon = IslamicIcons.QiblaCompass,
                                 title = "الموقع الجغرافي التفصيلي والمنطقة الزمنية",
                                 valuePreview = "${settings.cityName} — ${settings.countryName} (${settings.timeZoneId})",
                                 testTag = "hub_row_location",
@@ -445,7 +436,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
                             SettingsHubNavRow(
-                                icon = Icons.Filled.Palette,
+                                icon = IslamicIcons.Lantern,
                                 title = "المظهر والترحيب وعن التطبيق",
                                 valuePreview = if (settings.darkThemeEnabled) "الوضع الليلي الزمردي • ${settings.userName.ifBlank { "بدون اسم" }}" else "الوضع الفاتح الزمردي • ${settings.userName.ifBlank { "بدون اسم" }}",
                                 testTag = "hub_row_appearance",
@@ -543,26 +534,42 @@ fun SettingsScreen(
 
                 SettingsSubPage.CALCULATION_METHOD -> {
                     item(key = "subpage_calculation") {
-                        SettingsGroupCard(title = "طريقة الحساب ومذهب العصر (أهل السنة والجماعة)") {
+                        SettingsGroupCard(
+                            title = "طريقة الحساب ومذهب العصر",
+                            icon = Icons.Filled.Calculate
+                        ) {
                             SettingsActionRow(
                                 title = "طريقة حساب المواقيت المعتمدة",
-                                subtitle = "${settings.calculationMethod.labelAr}\nالمرجع: ${settings.calculationMethod.referenceAuthorityAr}",
+                                subtitle = "${settings.calculationMethod.labelAr}\n${settings.calculationMethod.referenceAuthorityAr}",
                                 trailingText = "تعديل",
                                 testTag = "settings_method_button",
+                                icon = Icons.Filled.Public,
                                 onClick = { showMethodDialog = true }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = "حساب وقت العصر (المذاهب الأربعة)",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AccessTime,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "حساب وقت العصر (المذاهب الأربعة)",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                                 AsrMadhhab.entries.forEach { madhhab ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { onSelectAsrMadhhab(madhhab) }
+                                            .padding(vertical = 2.dp)
                                             .testTag("settings_madhhab_${madhhab.id.lowercase()}"),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -584,14 +591,16 @@ fun SettingsScreen(
                                 subtitle = settings.highLatitudeRule.labelAr,
                                 trailingText = "تغيير",
                                 testTag = "settings_high_lat_button",
+                                icon = Icons.Filled.Explore,
                                 onClick = { showHighLatDialog = true }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             SettingsSwitchRow(
                                 title = "زيادة عشاء رمضان (+30 دقيقة)",
-                                subtitle = "يُطبَّق تلقائياً مع تقويم أم القرى خلال شهر رمضان المبارك",
+                                subtitle = "يُطبَّق تلقائياً مع تقويم أم القرى في شهر رمضان",
                                 checked = settings.ramadanIshaPlus30,
                                 testTag = "settings_ramadan_isha_switch",
+                                icon = Icons.Filled.CalendarMonth,
                                 onCheckedChange = onSetRamadanIshaPlus30
                             )
                         }
@@ -611,20 +620,25 @@ fun SettingsScreen(
 
                 SettingsSubPage.IQAMAH_AND_ISHRAQ -> {
                     item(key = "subpage_iqamah") {
-                        SettingsGroupCard(title = "نظام الإقامة ووقت صلاة الإشراق") {
+                        SettingsGroupCard(
+                            title = "نظام الإقامة ووقت صلاة الإشراق",
+                            icon = Icons.Filled.AccessTime
+                        ) {
                             SettingsSwitchRow(
-                                title = "إظهار شريط العد التنازلي للإقامة بعد الأذان",
-                                subtitle = "يظهر شريط تقدم هادئ في الرئيسية بعد دخول وقت الفريضة بالدقائق والثواني",
+                                title = "شريط العد التنازلي للإقامة بعد الأذان",
+                                subtitle = "يعرض الوقت المتبقي للإقامة في الشاشة الرئيسية",
                                 checked = settings.iqamahEnabled,
                                 testTag = "settings_iqamah_enabled_switch",
+                                icon = Icons.Filled.AccessTime,
                                 onCheckedChange = onSetIqamahEnabled
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             SettingsSwitchRow(
-                                title = "تشغيل صوت «حان الآن موعد إقامة الصلاة» عند الاكتمال",
-                                subtitle = "يُشغّل تلقائياً مرة واحدة عند انتهاء وقت انتظار الإقامة",
+                                title = "تنبيه صوتي عند حلول الإقامة",
+                                subtitle = "تشغيل نداء «حان الآن موعد إقامة الصلاة» عند انتهاء العد",
                                 checked = settings.iqamahSoundEnabled,
                                 testTag = "settings_iqamah_sound_switch",
+                                icon = Icons.AutoMirrored.Filled.VolumeUp,
                                 onCheckedChange = onSetIqamahSoundEnabled
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -633,6 +647,7 @@ fun SettingsScreen(
                                 subtitle = "فجر ${settings.iqamahDurations.fajrMinutes} د • ظهر ${settings.iqamahDurations.dhuhrMinutes} د • عصر ${settings.iqamahDurations.asrMinutes} د • مغرب ${settings.iqamahDurations.maghribMinutes} د • عشاء ${settings.iqamahDurations.ishaMinutes} د",
                                 trailingText = "تخصيص",
                                 testTag = "settings_iqamah_durations_button",
+                                icon = Icons.Filled.Tune,
                                 onClick = { showIqamahDialog = true }
                             )
                             OutlinedButton(
@@ -649,22 +664,18 @@ fun SettingsScreen(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                             SettingsSwitchRow(
-                                title = "تنبيه وقت الشروق وصلاة الإشراق (بعد الشروق بـ ${settings.ishraqOffsetMinutes} د)",
-                                subtitle = "يُشغّل نداء «حان الآن وقت الشروق» تلقائياً دون أذان أو دعاء",
+                                title = "تنبيه وقت الشروق وصلاة الإشراق (+${settings.ishraqOffsetMinutes} د)",
+                                subtitle = "تشغيل نداء «حان الآن وقت الشروق» دون أذان",
                                 checked = settings.sunriseReminderEnabled,
                                 testTag = "settings_sunrise_switch",
+                                icon = Icons.Filled.NotificationsActive,
                                 onCheckedChange = onSetSunriseReminderEnabled
                             )
 
                             Text(
-                                text = "فارق وقت صلاة الإشراق بعد شروق الشمس (ارتفاع الشمس قيد رمح)",
+                                text = "فارق صلاة الإشراق بعد الشروق",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "الشروق الفلكي ينتهي به وقت الفجر، وتبدأ صلاة الإشراق (أول الضحى) بعده بـ ${settings.ishraqOffsetMinutes} دقيقة.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -674,7 +685,7 @@ fun SettingsScreen(
                                     FilterChip(
                                         selected = settings.ishraqOffsetMinutes == mins,
                                         onClick = { onSetIshraqOffsetMinutes(mins) },
-                                        label = { Text("بعد الشروق بـ $mins د") },
+                                        label = { Text("+ $mins دقيقة") },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.rafiqColors.softAccentBg,
                                             selectedLabelColor = MaterialTheme.rafiqColors.softAccentText
@@ -707,13 +718,17 @@ fun SettingsScreen(
 
                 SettingsSubPage.LOCATION -> {
                     item(key = "subpage_location") {
-                        SettingsGroupCard(title = "الموقع الجغرافي التفصيلي والمنطقة الزمنية") {
+                        SettingsGroupCard(
+                            title = "الموقع الجغرافي التفصيلي والمنطقة الزمنية",
+                            icon = Icons.Filled.LocationOn
+                        ) {
                             SettingsActionRow(
                                 title = "الموقع الحالي (${settings.locationSource.labelAr})",
                                 subtitle = "${settings.cityName} — ${settings.countryName}\n" +
-                                    "الإحداثيات: (${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)}) • المنطقة الزمنية: ${settings.timeZoneId}",
+                                    "(${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)}) • ${settings.timeZoneId}",
                                 trailingText = "تغيير",
                                 testTag = "settings_city_button",
+                                icon = Icons.Filled.LocationOn,
                                 onClick = { showCityDialog = true }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -746,7 +761,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Filled.GpsFixed, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("تحديد الموقع التفصيلي GPS")
+                                    Text("تحديد الموقع GPS")
                                 }
                                 OutlinedButton(
                                     onClick = { showCityDialog = true },
@@ -766,7 +781,7 @@ fun SettingsScreen(
                                 Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "إدخال أي موقع في العالم يدوياً (إحداثيات + منطقة زمنية)",
+                                    text = "إدخال موقع يدوي (إحداثيات + منطقة زمنية)",
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -796,16 +811,20 @@ fun SettingsScreen(
 
                 SettingsSubPage.APPEARANCE_AND_ABOUT -> {
                     item(key = "subpage_appearance") {
-                        SettingsGroupCard(title = "الترحيب الشخصي والمظهر والتاريخ") {
+                        SettingsGroupCard(
+                            title = "الترحيب الشخصي والمظهر والتاريخ",
+                            icon = Icons.Filled.Palette
+                        ) {
                             SettingsActionRow(
-                                title = "الاسم المحفوظ في رسالة الترحيب المنقوشة",
+                                title = "الاسم في شاشة الترحيب",
                                 subtitle = if (settings.userName.isNotBlank()) {
-                                    "يظهر: «مرحباً يا ${settings.userName}» في شاشة البداية وأعلى الرئيسية"
+                                    "يظهر: «مرحباً يا ${settings.userName}» في شاشة البداية والرئيسية"
                                 } else {
-                                    "لم يُحدد اسم بعد — اضغط لكتابة اسمك بالخط العربي المنقوش"
+                                    "لم يُحدد اسم بعد — اضغط لإضافة اسمك"
                                 },
-                                trailingText = if (settings.userName.isNotBlank()) "تعديل الاسم" else "إضافة اسم",
+                                trailingText = if (settings.userName.isNotBlank()) "تعديل" else "إضافة",
                                 testTag = "settings_user_name_button",
+                                icon = Icons.Filled.Edit,
                                 onClick = { showUserNameDialog = true }
                             )
                             OutlinedButton(
@@ -816,7 +835,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("عرض فيديو الترحيب واللوحة المنقوشة الآن", color = MaterialTheme.colorScheme.primary)
+                                Text("معاينة فيديو الترحيب الآن", color = MaterialTheme.colorScheme.primary)
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             SettingsSwitchRow(
@@ -824,14 +843,16 @@ fun SettingsScreen(
                                 subtitle = if (settings.use24HourFormat) "مثال: 18:16" else "مثال: 06:16 م",
                                 checked = settings.use24HourFormat,
                                 testTag = "settings_24h_switch",
+                                icon = Icons.Filled.AccessTime,
                                 onCheckedChange = onSetUse24Hour
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             SettingsSwitchRow(
                                 title = "الوضع الليلي الزمردي",
-                                subtitle = "ألوان ليلية فجرية مريحة للعين وعالية التباين",
+                                subtitle = "ألوان ليلية مريحة للعين وعالية التباين",
                                 checked = settings.darkThemeEnabled,
                                 testTag = "settings_dark_theme_switch",
+                                icon = Icons.Filled.Palette,
                                 onCheckedChange = onSetDarkTheme
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -863,20 +884,23 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("معاينة شاشة التنبيه الكاملة الآن", color = MaterialTheme.colorScheme.primary)
+                                Text("معاينة شاشة الأذان الكاملة", color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
 
                     item(key = "subpage_database_about") {
-                        SettingsGroupCard(title = "عن التطبيق وقاعدة البيانات الشرعية") {
+                        SettingsGroupCard(
+                            title = "عن التطبيق وقاعدة البيانات الشرعية",
+                            icon = Icons.Filled.Info
+                        ) {
                             Text(
-                                text = "رفيق الصلاة والسنن — الإصدار الهندسي المتقدم v2.0",
+                                text = "رفيق الصلاة والسنن — الإصدار v2.1",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "المصدر الحالي: ${settings.databaseSourceLabel} ($totalDatabaseRecords سجلاً موثقاً وفق منهج أهل السنة والجماعة).",
+                                text = "المصدر الحالي: ${settings.databaseSourceLabel} ($totalDatabaseRecords سجلاً موثقاً بالأحاديث الصحيحة).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1147,7 +1171,7 @@ private fun HubQuickShortcutCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = ext.softAccentBg,
+        color = ext.softAccentBg.copy(alpha = 0.94f),
         border = BorderStroke(0.9.dp, ext.goldAccent.copy(alpha = 0.55f))
     ) {
         Row(
@@ -1155,20 +1179,11 @@ private fun HubQuickShortcutCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            IslamicMedallionIconBadge(
+                icon = icon,
+                size = 42.dp,
+                isHighlighted = true
+            )
             Column {
                 Text(
                     text = title,
@@ -1209,21 +1224,10 @@ private fun SettingsHubNavRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = ext.softAccentBg,
-                border = BorderStroke(0.8.dp, ext.goldAccent.copy(alpha = 0.45f)),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            IslamicMedallionIconBadge(
+                icon = icon,
+                size = 44.dp
+            )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
@@ -1346,7 +1350,9 @@ private fun AdhanSoundsSubScreen(
                         onClick = { selectedTab = 0 },
                         text = {
                             Text(
-                                text = "الأذانات المحملة (${audioManifest.muezzins.size})",
+                                text = "المؤذنون (${audioManifest.muezzins.size})",
+                                maxLines = 1,
+                                softWrap = false,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -1360,6 +1366,8 @@ private fun AdhanSoundsSubScreen(
                         text = {
                             Text(
                                 text = "المزيد والنداءات",
+                                maxLines = 1,
+                                softWrap = false,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -2059,15 +2067,22 @@ private fun HealthSignalCard(
 }
 
 private fun formatAudioMeta(track: AudioTrackEntry): String {
-    val sec = (track.durationMs / 1000L).coerceAtLeast(1L)
-    val kb = (track.fileSizeBytes / 1024L).coerceAtLeast(1L)
-    val srcLabel = if (track.storage == AudioSourceStorage.ASSET) "مدمج ومفحوص" else "محفوظ محلياً"
-    return "$srcLabel • ${sec}ث • ${kb}KB"
+    val totalSec = (track.durationMs / 1000L).coerceAtLeast(1L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    val durationFormatted = if (mins > 0L) {
+        String.format(Locale.US, "%d:%02d د", mins, secs)
+    } else {
+        "${secs} ث"
+    }
+    val srcLabel = if (track.storage == AudioSourceStorage.ASSET) "صوت مدمج نقي" else "محفوظ محلياً"
+    return "$durationFormatted • $srcLabel"
 }
 
 @Composable
 internal fun SettingsGroupCard(
     title: String,
+    icon: ImageVector? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     RafiqCard(modifier = Modifier.fillMaxWidth()) {
@@ -2075,13 +2090,34 @@ internal fun SettingsGroupCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (icon != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.rafiqColors.softAccentBg,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             content()
         }
     }
@@ -2093,6 +2129,7 @@ internal fun SettingsActionRow(
     subtitle: String,
     trailingText: String,
     testTag: String,
+    icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -2104,23 +2141,54 @@ internal fun SettingsActionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (icon != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.rafiqColors.softAccentBg,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.rafiqColors.softAccentBg
+        ) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = trailingText,
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
             )
         }
-        Text(
-            text = trailingText,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }
 
@@ -2130,6 +2198,7 @@ internal fun SettingsSwitchRow(
     subtitle: String,
     checked: Boolean,
     testTag: String,
+    icon: ImageVector? = null,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
@@ -2139,17 +2208,39 @@ internal fun SettingsSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (icon != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.rafiqColors.softAccentBg,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Spacer(modifier = Modifier.width(8.dp))
         Switch(

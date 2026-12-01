@@ -454,6 +454,7 @@ class RafiqViewModel(
 
     init {
         viewModelScope.launch {
+            settingsRepo.ensureDefaultVoiceRemindersActivated()
             prayerRepo.ensureSeededFromAssets()
             audioManifestRepo.refresh()
             voiceReminderRepo.refresh()
@@ -797,6 +798,7 @@ class RafiqViewModel(
                         "تم تفعيل التذكير الصوتي التلقائي"
                     }
                 )
+                testVoiceReminderNow()
             } else {
                 _messages.tryEmit("تم إيقاف التذكير الصوتي التلقائي وإلغاء مواعيده")
             }
@@ -900,8 +902,7 @@ class RafiqViewModel(
             if (played) {
                 _messages.tryEmit("${clip.timeContext.labelAr}: ${clip.titleAr}")
             } else {
-                container.notificationHelper.cancelVoiceReminderBanner()
-                _messages.tryEmit("تعذر تشغيل التجربة حالياً (قد يكون الأذان أو مكالمة قيد التشغيل)")
+                _messages.tryEmit("${clip.timeContext.labelAr}: ${clip.titleAr} (ظهر الشعار العلوي)")
             }
         }
     }

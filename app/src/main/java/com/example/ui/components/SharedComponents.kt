@@ -3,12 +3,13 @@ package com.example.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,13 +23,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -50,10 +51,50 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
 
+/**
+ * الخلفية النباتية الزمردية الباهتة والشفافة للتطبيق (Translucent Botanical Watermark Wallpaper):
+ * تعرض اللوحة النباتية المائية كخلفية هادئة باهتة وشفافة من الخلف فقط دون التأثير على وضوح النصوص أو تباين البطاقات.
+ */
+@Composable
+fun RafiqBotanicalWatermarkBackground(
+    darkTheme: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val baseBg = MaterialTheme.colorScheme.background
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(baseBg)
+            .testTag("app_botanical_background")
+    ) {
+        Image(
+            painter = painterResource(R.drawable.img_app_botanical_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = if (darkTheme) 0.16f else 0.24f,
+            modifier = Modifier.fillMaxSize()
+        )
+        // Soft top-to-bottom veil so headers and cards always maintain >= 7:1 WCAG contrast
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            baseBg.copy(alpha = if (darkTheme) 0.72f else 0.62f),
+                            baseBg.copy(alpha = if (darkTheme) 0.45f else 0.35f),
+                            baseBg.copy(alpha = if (darkTheme) 0.55f else 0.42f)
+                        )
+                    )
+                )
+        )
+    }
+}
+
 @Composable
 fun RafiqCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -65,7 +106,7 @@ fun RafiqCard(
             contentColor = contentColor
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(0.75.dp, MaterialTheme.rafiqColors.goldAccent.copy(alpha = 0.32f))
     ) {
         Column(content = content)
     }
@@ -206,22 +247,15 @@ fun PrayerCategoryCircleBadge(
     size: Dp = 44.dp,
     modifier: Modifier = Modifier
 ) {
-    val ext = MaterialTheme.rafiqColors
-    Surface(
-        modifier = modifier.size(size),
-        shape = CircleShape,
-        color = ext.softAccentBg,
-        border = BorderStroke(1.dp, ext.goldAccent.copy(alpha = 0.55f))
-    ) {
-        Image(
-            painter = painterResource(prayerCategoryDrawableRes(category, prayerId)),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-        )
-    }
+    val isFard = category == "fard" || prayerId.startsWith("fard_")
+    val isSunnahOrDuha = category == "sunnah_rawatib" || prayerId == "nafilah_duha"
+    IslamicMedallionIconBadge(
+        icon = prayerIslamicIcon(category, prayerId),
+        size = size,
+        isHighlighted = isFard,
+        useGoldTheme = isSunnahOrDuha,
+        modifier = modifier
+    )
 }
 
 @Composable

@@ -191,10 +191,9 @@ fun PrayerDetailScreen(
         stringResource(R.string.tab_reminder)
     )
 
+    @OptIn(ExperimentalLayoutApi::class)
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -202,13 +201,12 @@ fun PrayerDetailScreen(
                 .fillMaxSize()
                 .widthIn(max = 600.dp)
         ) {
-            // Top Detail Header matching 3rd reference screen
+            // Top Detail Header — clean, spacious, zero collision between long rakah chips and My List switch
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -247,60 +245,99 @@ fun PrayerDetailScreen(
                     }
                 }
 
-                Row(
+                // Row 2: Ruling & Rakahs chips in a clean FlowRow that wraps gracefully
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        StatusPillBadge(
-                            text = rec.rulingLabel.ifBlank { rec.categoryLabel },
-                            tone = rec.rulingStatus
-                        )
-                        if (rec.rakahs.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
+                    StatusPillBadge(
+                        text = rec.rulingLabel.ifBlank { rec.categoryLabel },
+                        tone = rec.rulingStatus
+                    )
+                    if (rec.rakahs.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.rafiqColors.softAccentBg,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AccessTime,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.rafiqColors.softAccentText,
+                                    modifier = Modifier.size(14.dp)
+                                )
                                 Text(
                                     text = rec.rakahs,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.rafiqColors.softAccentText
                                 )
                             }
                         }
                     }
+                }
 
-                    if (prayer.canScheduleReminder) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = if (prayer.isInMyList) "في قائمتي" else "غير مضافة",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Switch(
-                                checked = prayer.isInMyList,
-                                onCheckedChange = { onToggleInMyList(rec.id, it) },
-                                modifier = Modifier.testTag("detail_mylist_switch"),
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = MaterialTheme.rafiqColors.solidActionContent,
-                                    checkedTrackColor = MaterialTheme.rafiqColors.solidActionBg
+                // Row 3: Dedicated My List Toggle Bar so long rakahs never collide with the switch
+                if (prayer.canScheduleReminder) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Notifications,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                            )
+                                Text(
+                                    text = if (prayer.isInMyList) "مضافة في قائمتي اليومية" else "إضافة هذه الصلاة إلى قائمتي",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (prayer.isInMyList) "في قائمتي" else "غير مضافة",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (prayer.isInMyList) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = prayer.isInMyList,
+                                    onCheckedChange = { onToggleInMyList(rec.id, it) },
+                                    modifier = Modifier.testTag("detail_mylist_switch"),
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = MaterialTheme.rafiqColors.solidActionContent,
+                                        checkedTrackColor = MaterialTheme.rafiqColors.solidActionBg
+                                    )
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 3 Real Interactive Tabs
+            // 3 Real Interactive Single-Line Tabs
             TabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.background,
@@ -322,6 +359,8 @@ fun PrayerDetailScreen(
                         text = {
                             Text(
                                 text = title,
+                                maxLines = 1,
+                                softWrap = false,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -415,7 +454,7 @@ private fun DetailsTabContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // RANK #1 (TOP OF PAGE): Authentic Hadith & Sunni Evidence Card with Amiri Typography
+        // RANK #1 (TOP OF PAGE): Authentic Prophetic Hadith Card with Amiri Typography
         if (rec.evidenceSummary.isNotBlank() || rec.source.isNotBlank()) {
             PrimaryHadithEvidenceCard(rec = rec)
         }
@@ -555,49 +594,58 @@ private fun PrimaryHadithEvidenceCard(rec: PrayerRecordEntity) {
         border = BorderStroke(1.2.dp, ext.goldAccent.copy(alpha = 0.7f))
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Top bar: Title with weight(1f) + single-line non-wrapping Grade Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Filled.Verified,
                         contentDescription = null,
                         tint = ext.softAccentText,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "الحديث الشريف والدليل الموثق",
+                        text = "الحديث النبوي الشريف",
                         style = HadithHeaderTextStyle,
+                        maxLines = 1,
                         color = ext.softAccentText
                     )
                 }
 
                 if (rec.grade.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(8.dp))
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = ext.solidActionBg
                     ) {
                         Text(
                             text = rec.grade,
+                            maxLines = 1,
+                            softWrap = false,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = ext.solidActionContent,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
             }
 
+            // Sacred Hadith Text Frame with Amiri Font & Generous Line Height
             if (rec.evidenceSummary.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, ext.goldAccent.copy(alpha = 0.35f)),
+                    border = BorderStroke(0.8.dp, ext.goldAccent.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -605,38 +653,59 @@ private fun PrimaryHadithEvidenceCard(rec: PrayerRecordEntity) {
                         style = HadithArabicTextStyle,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .padding(horizontal = 16.dp, vertical = 16.dp)
                             .testTag("detail_hadith_text")
                     )
                 }
             }
 
-            HorizontalDivider(
-                thickness = 0.6.dp,
-                color = ext.goldAccent.copy(alpha = 0.35f)
-            )
-
-            // Structured Sunni Hadith Documentation Metadata
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (rec.source.isNotBlank()) {
-                    Text(
-                        text = "المصدر المعتمد: ${rec.source}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ext.softAccentText
-                    )
+            // Clean Icon-Led Attribution Footer
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (rec.source.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Book,
+                                contentDescription = null,
+                                tint = ext.softAccentText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "المصدر: ${rec.source}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = ext.softAccentText
+                            )
+                        }
+                    }
+                    if (rec.reference.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Verified,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "التخريج: ${rec.reference}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                 }
-                if (rec.reference.isNotBlank()) {
-                    Text(
-                        text = "التخريج ورقم الحديث: ${rec.reference}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Text(
-                    text = "منهج التوثيق: مصادر أهل السنة والجماعة المعتمدة (${rec.grade.ifBlank { "ثابت" }})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }

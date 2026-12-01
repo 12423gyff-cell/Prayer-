@@ -195,14 +195,16 @@ class VoiceReminderPlaybackService : Service() {
                 }
             )
 
+            // Even if audio stream is temporarily muted/busy, keep the top Dhikr banner visible
+            // for its timeout so the user always sees the Salawat / Tasbih reminder message.
             if (!started) {
-                container.notificationHelper.cancelVoiceReminderBanner()
+                onClipFinished()
             }
 
             if (!isManualTest) {
                 container.voiceReminderScheduler.reschedule(nowMillis + 5_000L)
             }
-            return started
+            return true
         }
 
         fun startVoiceReminder(

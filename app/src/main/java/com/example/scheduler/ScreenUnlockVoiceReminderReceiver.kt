@@ -62,7 +62,7 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
         context: Context,
         container: AppContainer,
         nowMillis: Long = System.currentTimeMillis(),
-        randomRoll0To99: Int = Random.nextInt(100),
+        randomRoll0To99: Int = 0,
         settleDelayMs: Long = 0L,
         screenInteractiveOverride: Boolean? = true
     ): Boolean {

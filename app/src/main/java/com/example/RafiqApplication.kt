@@ -59,6 +59,7 @@ class RafiqApplication : Application() {
         container = AppContainer(this)
         container.notificationHelper.ensureChannels()
         appScope.launch {
+            container.settingsRepository.ensureDefaultVoiceRemindersActivated()
             container.prayerRepository.ensureSeededFromAssets()
             container.audioManifestRepository.refresh()
             container.voiceReminderRepository.refresh()

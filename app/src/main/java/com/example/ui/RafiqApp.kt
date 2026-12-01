@@ -57,6 +57,10 @@ import com.example.ui.screens.WelcomeIntroOverlay
 import com.example.ui.theme.RafiqTheme
 import com.example.ui.theme.rafiqColors
 
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.IslamicIcons
+import com.example.ui.components.RafiqBotanicalWatermarkBackground
+
 object RafiqRoutes {
     const val HOME = "home"
     const val MY_LIST = "my_list"
@@ -78,10 +82,10 @@ private data class BottomNavItem(
 )
 
 private val BOTTOM_NAV_ITEMS = listOf(
-    BottomNavItem(RafiqRoutes.HOME, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-    BottomNavItem(RafiqRoutes.MY_LIST, R.string.nav_my_list, Icons.AutoMirrored.Filled.FormatListBulleted, Icons.AutoMirrored.Filled.FormatListBulleted, "nav_my_list"),
-    BottomNavItem(RafiqRoutes.LIBRARY, R.string.nav_library, Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook, "nav_library"),
-    BottomNavItem(RafiqRoutes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+    BottomNavItem(RafiqRoutes.HOME, R.string.nav_home, IslamicIcons.Mosque, IslamicIcons.Mosque, "nav_home"),
+    BottomNavItem(RafiqRoutes.MY_LIST, R.string.nav_my_list, IslamicIcons.PrayerRug, IslamicIcons.PrayerRug, "nav_my_list"),
+    BottomNavItem(RafiqRoutes.LIBRARY, R.string.nav_library, IslamicIcons.QuranRehal, IslamicIcons.QuranRehal, "nav_library"),
+    BottomNavItem(RafiqRoutes.SETTINGS, R.string.nav_settings, IslamicIcons.RubElHizb, IslamicIcons.RubElHizb, "nav_settings")
 )
 
 @Composable
@@ -139,15 +143,18 @@ fun RafiqApp(
 
     RafiqTheme(darkTheme = settings.darkThemeEnabled) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Subtle, pale translucent botanical background across the entire app
+            RafiqBotanicalWatermarkBackground(darkTheme = settings.darkThemeEnabled)
+
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 bottomBar = {
                     if (showBottomBar) {
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                             tonalElevation = 2.dp,
                             windowInsets = WindowInsets.navigationBars
                         ) {

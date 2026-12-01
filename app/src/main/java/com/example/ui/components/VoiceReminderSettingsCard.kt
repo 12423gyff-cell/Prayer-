@@ -95,12 +95,12 @@ fun VoiceReminderSettingsCard(
                     )
                     Column {
                         Text(
-                            text = "6. التذكير التلقائي بالتسجيلات الصوتية",
+                            text = "التذكير الصوتي بالأذكار والصلاة على النبي ﷺ",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "أذكار وأدعية وصلاة على النبي ﷺ بصوت قصير وعفوي مع شعار علوي عابر",
+                            text = "تلاوة صوتية قصيرة مع إشعار علوي عند فتح القفل ودورياً",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
