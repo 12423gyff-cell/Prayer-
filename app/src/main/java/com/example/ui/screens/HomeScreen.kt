@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LocationOn
@@ -56,8 +57,11 @@ import com.example.domain.IqamahPhase
 import com.example.domain.IqamahUiState
 import com.example.ui.HomeFardRow
 import com.example.ui.HomeUiState
+import com.example.ui.components.EngravedCalligraphyText
+import com.example.ui.components.IsolatedCountdownTicker
 import com.example.ui.components.RafiqCard
 import com.example.ui.theme.EngravedHomeBannerGreetingStyle
+import com.example.ui.theme.EngravedSectionHeaderStyle
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.TealPrimary
 import com.example.ui.theme.TealPrimaryDark
@@ -71,6 +75,8 @@ fun HomeScreen(
     onOpenPrayerDetails: (prayerId: String) -> Unit,
     onOpenMuezzinSettings: () -> Unit,
     onOpenLocationSettings: () -> Unit,
+    onOpenQiblaCompass: () -> Unit = {},
+    onOpenMonthlyTimetable: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -121,20 +127,23 @@ fun HomeScreen(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
+                                EngravedCalligraphyText(
                                     text = if (uiState.userName.isNotBlank()) {
                                         "مرحباً يا ${uiState.userName}"
                                     } else {
                                         "مرحباً بك في رفيق الصلاة"
                                     },
                                     style = EngravedHomeBannerGreetingStyle,
+                                    slantDegrees = -3f,
+                                    useGoldenIvoryBrush = true,
                                     modifier = Modifier.testTag("home_user_greeting_text")
                                 )
                                 Text(
                                     text = "حافظ على صلاتك وسننك الرواتب في وقتها",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = Color.White.copy(alpha = 0.9f)
-                                    )
+                                        color = Color.White.copy(alpha = 0.92f)
+                                    ),
+                                    color = Color.White.copy(alpha = 0.92f)
                                 )
                             }
                         }
@@ -155,15 +164,114 @@ fun HomeScreen(
                 )
             }
 
-            // 4, 5, 6, 7: Next Prayer Hero Card with Real Entry Time & Live Countdown
+            // 4, 5, 6, 7: Next Prayer Hero Card with Real Entry Time & Isolated Live Countdown
             item(key = "next_prayer_hero") {
                 NextPrayerHeroCard(
                     prayerName = uiState.nextPrayerName,
                     entryTime = uiState.nextPrayerTimeText,
-                    countdown = uiState.countdownText,
+                    targetEpochMillis = uiState.nextPrayerTargetMillis,
+                    countdownFallback = uiState.countdownText,
                     isTomorrow = uiState.nextPrayerIsTomorrow,
                     onClick = { onOpenPrayerDetails(uiState.nextPrayerId) }
                 )
+            }
+
+            // Quick Access Bar: Interactive Qibla Compass & Monthly Timetable / Imsakiya
+            item(key = "quick_tools_row") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RafiqCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_qibla_compass_card")
+                            .clickable(onClick = onOpenQiblaCompass),
+                        containerColor = MaterialTheme.rafiqColors.softAccentBg
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Explore,
+                                    contentDescription = "بوصلة القبلة",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "بوصلة القبلة",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = uiState.qiblaDirectionText.ifBlank { "تحديد الاتجاه والمعايرة" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    RafiqCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_monthly_timetable_card")
+                            .clickable(onClick = onOpenMonthlyTimetable),
+                        containerColor = MaterialTheme.rafiqColors.softAccentBg
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CalendarMonth,
+                                    contentDescription = "جدول المواقيت والإمساكية",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "جدول الشهر والإمساكية",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "مواقيت الشهر والإمساك",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Calm Iqamah Countdown & Progress Banner (visible only during active Adhan/Iqamah window)
@@ -188,12 +296,12 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.today_prayer_times),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = EngravedSectionHeaderStyle,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = uiState.calculationMethodLabel,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -329,7 +437,7 @@ fun HomeScreen(
                             timeValue = uiState.qiblaDirectionText,
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable(onClick = onOpenLocationSettings)
+                                .clickable(onClick = onOpenQiblaCompass)
                         )
                     }
                 }
@@ -575,7 +683,8 @@ private fun HomeHeaderSection(
 private fun NextPrayerHeroCard(
     prayerName: String,
     entryTime: String,
-    countdown: String,
+    targetEpochMillis: Long,
+    countdownFallback: String,
     isTomorrow: Boolean,
     onClick: () -> Unit
 ) {
@@ -602,7 +711,7 @@ private fun NextPrayerHeroCard(
                     Text(
                         text = if (isTomorrow) "الصلاة القادمة (غداً)" else stringResource(R.string.next_prayer_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = Color.White.copy(alpha = 0.88f)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -629,10 +738,11 @@ private fun NextPrayerHeroCard(
                 }
             }
 
-            // Inner light strip displaying countdown and entry time (matches reference mockup)
+            // Inner light strip displaying isolated countdown and entry time (rock-solid 60/120 FPS)
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color(0xFFF4F8F6),
+                contentColor = Color(0xFF1A2421),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -645,17 +755,18 @@ private fun NextPrayerHeroCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = stringResource(R.string.remaining_prefix),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = TealPrimary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = countdown,
+                        IsolatedCountdownTicker(
+                            targetTimeMillis = targetEpochMillis,
+                            fallbackText = countdownFallback,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp
                             ),
-                            color = Color(0xFF1E302B),
+                            color = Color(0xFF1A2421),
                             modifier = Modifier.testTag("next_prayer_countdown")
                         )
                     }
@@ -664,13 +775,13 @@ private fun NextPrayerHeroCard(
                         Text(
                             text = entryTime,
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF1E302B),
+                            color = Color(0xFF1A2421),
                             modifier = Modifier.testTag("next_prayer_entry_time")
                         )
                         Text(
                             text = stringResource(R.string.entry_time_label),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF5A6E68)
+                            color = Color(0xFF4A5D57)
                         )
                     }
                 }

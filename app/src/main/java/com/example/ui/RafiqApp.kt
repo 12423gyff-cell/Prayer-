@@ -47,9 +47,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MonthlyTimetableScreen
 import com.example.ui.screens.MyListScreen
 import com.example.ui.screens.PrayerDetailScreen
 import com.example.ui.screens.PrayerLibraryScreen
+import com.example.ui.screens.QiblaCompassScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WelcomeIntroOverlay
 import com.example.ui.theme.RafiqTheme
@@ -60,6 +62,8 @@ object RafiqRoutes {
     const val MY_LIST = "my_list"
     const val LIBRARY = "library"
     const val SETTINGS = "settings"
+    const val QIBLA_COMPASS = "qibla_compass"
+    const val MONTHLY_TIMETABLE = "monthly_timetable"
     const val PRAYER_DETAIL = "prayer_detail/{prayerId}"
 
     fun prayerDetail(prayerId: String) = "prayer_detail/$prayerId"
@@ -197,7 +201,13 @@ fun RafiqApp(
                                 navController.navigate(RafiqRoutes.prayerDetail(pid))
                             },
                             onOpenMuezzinSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) },
-                            onOpenLocationSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) }
+                            onOpenLocationSettings = { navigateTopLevel(RafiqRoutes.SETTINGS) },
+                            onOpenQiblaCompass = {
+                                navController.navigate(RafiqRoutes.QIBLA_COMPASS)
+                            },
+                            onOpenMonthlyTimetable = {
+                                navController.navigate(RafiqRoutes.MONTHLY_TIMETABLE)
+                            }
                         )
                     }
 
@@ -273,7 +283,32 @@ fun RafiqApp(
                             onSetVoiceReminderQuietHours = viewModel::setVoiceReminderQuietHours,
                             onSetVoiceReminderOnlyWhenScreenOn = viewModel::setVoiceReminderOnlyWhenScreenOn,
                             onPreviewVoiceReminderClip = viewModel::previewVoiceReminderClip,
-                            onTestVoiceReminderNow = viewModel::testVoiceReminderNow
+                            onTestVoiceReminderNow = viewModel::testVoiceReminderNow,
+                            onOpenQiblaCompass = {
+                                navController.navigate(RafiqRoutes.QIBLA_COMPASS)
+                            },
+                            onOpenMonthlyTimetable = {
+                                navController.navigate(RafiqRoutes.MONTHLY_TIMETABLE)
+                            }
+                        )
+                    }
+
+                    composable(RafiqRoutes.QIBLA_COMPASS) {
+                        QiblaCompassScreen(
+                            cityName = homeState.cityName,
+                            countryName = homeState.countryName,
+                            latitude = homeState.latitude,
+                            longitude = homeState.longitude,
+                            qiblaBearingDegrees = homeState.qiblaDegrees,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(RafiqRoutes.MONTHLY_TIMETABLE) {
+                        MonthlyTimetableScreen(
+                            settings = settings,
+                            onSetHijriAdjustment = viewModel::setHijriAdjustment,
+                            onNavigateBack = { navController.popBackStack() }
                         )
                     }
 

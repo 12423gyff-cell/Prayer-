@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="teal_primary">#075B4F</color>
-    <color name="bg_ivory">#F7F8F3</color>
-    <color name="bg_alert_teal">#05453C</color>
-    <color name="card_tint">#E8F3EF</color>
-    <color name="gold_accent">#C99A3B</color>
-    <color name="text_primary">#1E302B</color>
+    <color name="teal_primary">#185A4E</color>
+    <color name="teal_secondary">#2B7A6B</color>
+    <color name="bg_ivory">#F4F7F6</color>
+    <color name="bg_alert_teal">#0E3B33</color>
+    <color name="card_tint">#E6F0ED</color>
+    <color name="gold_accent">#C4A46B</color>
+    <color name="badge_sand">#F2E8D5</color>
+    <color name="text_primary">#1A2421</color>
+    <color name="text_secondary">#4A5D57</color>
 </resources>

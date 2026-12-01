@@ -75,10 +75,12 @@ import com.example.data.local.PrayerDatabaseParser
 import com.example.data.local.PrayerRecordEntity
 import com.example.data.repository.PrayerWithUserState
 import com.example.domain.ReminderRuleResolver
+import com.example.ui.components.EngravedCalligraphyText
 import com.example.ui.components.PrayerCategoryCircleBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.components.recordTypeArabicLabel
+import com.example.ui.theme.EngravedSectionHeaderStyle
 import com.example.ui.theme.HadithArabicTextStyle
 import com.example.ui.theme.HadithHeaderTextStyle
 import com.example.ui.theme.rafiqColors
@@ -236,10 +238,11 @@ fun PrayerDetailScreen(
                             size = 42.dp
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(
+                        EngravedCalligraphyText(
                             text = rec.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
+                            style = EngravedSectionHeaderStyle,
+                            useGoldenIvoryBrush = false,
+                            primaryColor = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 }
@@ -1043,7 +1046,11 @@ private fun ReminderSettingsTabContent(
                                             selected = selectedAudioId == m.id,
                                             onClick = { onSelectedAudioIdChange(m.id) }
                                         )
-                                        Text(text = m.displayName, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = m.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
                             }

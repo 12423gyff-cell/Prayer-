@@ -51,9 +51,12 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.MyListItemUi
 import com.example.ui.MyListUiState
+import com.example.ui.components.EngravedCalligraphyText
 import com.example.ui.components.PrayerCategoryCircleBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.StatusPillBadge
+import com.example.ui.theme.EngravedPrayerTitleStyle
+import com.example.ui.theme.EngravedSectionHeaderStyle
 import com.example.ui.theme.rafiqColors
 
 @Composable
@@ -88,10 +91,11 @@ fun MyListScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 14.dp)
                     ) {
-                        Text(
+                        EngravedCalligraphyText(
                             text = stringResource(R.string.nav_my_list),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = EngravedSectionHeaderStyle,
+                            useGoldenIvoryBrush = false,
+                            primaryColor = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -238,7 +242,7 @@ private fun MyListPrayerCard(
                 ) {
                     Text(
                         text = rec.name,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = EngravedPrayerTitleStyle,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }

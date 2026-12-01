@@ -16,32 +16,179 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
+import com.example.ui.theme.ArefRuqaaFontFamily
 import com.example.ui.theme.rafiqColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.util.Locale
 
 @Composable
 fun RafiqCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surface,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(content = content)
     }
+}
+
+/**
+ * مكوّن الخط العربي المنقوش بلا قص (Zero-Clipping Engraved Calligraphy):
+ * - يضبط includeFontPadding وهامشاً عمودياً إضافياً لمنع قص التشكيل وحروف الرقعة الهابطة والصاعدة.
+ * - يدعم الميلان الفني (مثل -6 درجات لشاشة الترحيب بأسلوب iPhone) وتدرج النقش الضوئي أو اللون القاطع عالي التباين.
+ */
+@Composable
+fun EngravedCalligraphyText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle? = null,
+    fontFamily: FontFamily = ArefRuqaaFontFamily,
+    fontSize: TextUnit = 32.sp,
+    lineHeight: TextUnit = 50.sp,
+    slantDegrees: Float = 0f,
+    useGoldenIvoryBrush: Boolean = false,
+    solidColor: Color = MaterialTheme.colorScheme.primary,
+    primaryColor: Color = solidColor,
+    shadowColor: Color = Color(0x40000000),
+    textAlign: TextAlign = TextAlign.Start,
+    maxLines: Int = Int.MAX_VALUE
+) {
+    val brush = remember(useGoldenIvoryBrush) {
+        if (useGoldenIvoryBrush) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFFFFFDF7),
+                    Color(0xFFF7E9C8),
+                    Color(0xFFE6C88B)
+                )
+            )
+        } else null
+    }
+
+    val baseStyle = (style ?: TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = fontSize,
+        lineHeight = lineHeight
+    )).copy(
+        platformStyle = PlatformTextStyle(includeFontPadding = true),
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None
+        ),
+        shadow = Shadow(
+            color = shadowColor,
+            offset = Offset(0f, 3f),
+            blurRadius = 8f
+        )
+    )
+
+    val finalStyle = if (brush != null) {
+        baseStyle.copy(brush = brush)
+    } else {
+        baseStyle.copy(color = primaryColor)
+    }
+
+    Text(
+        text = text,
+        style = finalStyle,
+        textAlign = textAlign,
+        maxLines = maxLines,
+        modifier = modifier
+            .padding(vertical = 3.dp)
+            .let { mod ->
+                if (slantDegrees != 0f) {
+                    mod.graphicsLayer {
+                        rotationZ = slantDegrees
+                    }
+                } else mod
+            }
+    )
+}
+
+/**
+ * عداد الثواني المعزول (IsolatedCountdownTicker):
+ * يعزل تحديثات كل ثانية داخل هذا المكوّن الورقي الصغير فقط، ويتوقف تلقائياً في الخلفية
+ * (repeatOnLifecycle(STARTED)) لضمان ثبات 60/120 FPS ومنع إعادة رسم الشاشة الرئيسية كاملةً كل ثانية.
+ */
+@Composable
+fun IsolatedCountdownTicker(
+    targetTimeMillis: Long,
+    fallbackText: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var nowMillis by remember(targetTimeMillis) { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(targetTimeMillis, lifecycleOwner) {
+        if (targetTimeMillis <= 0L) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                nowMillis = System.currentTimeMillis()
+                delay(1_000L)
+            }
+        }
+    }
+
+    val displayCountdown = remember(targetTimeMillis, nowMillis, fallbackText) {
+        if (targetTimeMillis <= 0L) {
+            fallbackText
+        } else {
+            val diffSeconds = ((targetTimeMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+            val hours = diffSeconds / 3600L
+            val minutes = (diffSeconds % 3600L) / 60L
+            val seconds = diffSeconds % 60L
+            "%02d:%02d:%02d".format(Locale.US, hours, minutes, seconds)
+        }
+    }
+
+    Text(
+        text = displayCountdown,
+        style = style,
+        color = color,
+        modifier = modifier
+    )
 }
 
 @DrawableRes
@@ -64,7 +211,7 @@ fun PrayerCategoryCircleBadge(
         modifier = modifier.size(size),
         shape = CircleShape,
         color = ext.softAccentBg,
-        border = BorderStroke(1.dp, ext.goldAccent.copy(alpha = 0.45f))
+        border = BorderStroke(1.dp, ext.goldAccent.copy(alpha = 0.55f))
     ) {
         Image(
             painter = painterResource(prayerCategoryDrawableRes(category, prayerId)),

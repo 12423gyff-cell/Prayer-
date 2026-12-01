@@ -3,6 +3,7 @@ package com.example.scheduler
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,7 +19,9 @@ data class DevicePermissionStatus(
     val canScheduleExactAlarms: Boolean,
     val canUseFullScreenIntent: Boolean,
     val isIgnoringBatteryOptimizations: Boolean,
-    val hasCoarseLocation: Boolean
+    val hasCoarseLocation: Boolean,
+    val hasFineLocation: Boolean = false,
+    val manufacturerName: String = Build.MANUFACTURER.orEmpty()
 )
 
 object PermissionStatusChecker {
@@ -51,7 +54,12 @@ object PermissionStatusChecker {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val batteryExempt = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
 
-        val coarseLoc = ContextCompat.checkSelfPermission(
+        val fineLoc = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        val coarseLoc = fineLoc || ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
@@ -61,7 +69,9 @@ object PermissionStatusChecker {
             canScheduleExactAlarms = exactAlarms,
             canUseFullScreenIntent = fullScreenIntent,
             isIgnoringBatteryOptimizations = batteryExempt,
-            hasCoarseLocation = coarseLoc
+            hasCoarseLocation = coarseLoc,
+            hasFineLocation = fineLoc,
+            manufacturerName = Build.MANUFACTURER.orEmpty()
         )
     }
 
@@ -99,5 +109,50 @@ object PermissionStatusChecker {
 
     fun batteryOptimizationSettingsIntent(): Intent {
         return Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    }
+
+    fun appDetailsSettingsIntent(context: Context): Intent {
+        return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+    }
+
+    /**
+     * يفتح شاشة التشغيل التلقائي (AutoStart) الخاصة بأجهزة Xiaomi / Redmi / POCO / Oppo / Vivo / Huawei
+     * أو يعود بأمان إلى إعدادات التطبيق التفصيلية.
+     */
+    fun oemAutoStartIntent(context: Context): Intent {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+        )
+        val pm = context.packageManager
+        for (component in candidates) {
+            val intent = Intent().setComponent(component)
+            if (pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+                return intent
+            }
+        }
+        return appDetailsSettingsIntent(context)
+    }
+
+    fun oemBatteryGuideArabic(manufacturer: String = Build.MANUFACTURER.orEmpty()): String {
+        val m = manufacturer.lowercase()
+        return when {
+            m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") ->
+                "جهاز Xiaomi/MIUI/HyperOS: فعّل «التشغيل التلقائي (Autostart)» واضبط موفر البطارية على «بلا قيود» لضمان انطلاق الأذان في وقته."
+            m.contains("samsung") ->
+                "جهاز Samsung OneUI: تأكد من عدم وضع التطبيق في «التطبيقات في وضع السكون العميق» وتفعيل استثناء البطارية."
+            m.contains("oppo") || m.contains("realme") || m.contains("oneplus") ->
+                "جهاز Oppo/ColorOS: فعّل «السماح بالنشاط في الخلفية» و«التشغيل التلقائي» من إعدادات البطارية."
+            m.contains("huawei") || m.contains("honor") ->
+                "جهاز Huawei/Honor: أوقف «الإدارة التلقائية» للتطبيق وفعّل التشغيل في الخلفية."
+            else ->
+                "تأكد من منح استثناء تحسين البطارية والسماح للتطبيق بالعمل في الخلفية لضمان دقة مواقيت الأذان."
+        }
     }
 }

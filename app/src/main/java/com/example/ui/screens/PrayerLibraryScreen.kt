@@ -54,10 +54,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.LibraryItemUi
 import com.example.ui.LibraryUiState
+import com.example.ui.components.EngravedCalligraphyText
 import com.example.ui.components.PrayerCategoryCircleBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.components.recordTypeArabicLabel
+import com.example.ui.theme.EngravedPrayerTitleStyle
+import com.example.ui.theme.EngravedSectionHeaderStyle
 import com.example.ui.theme.rafiqColors
 
 private data class CategoryChipSpec(val id: String, val label: String)
@@ -103,14 +106,15 @@ fun PrayerLibraryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    EngravedCalligraphyText(
                         text = stringResource(R.string.nav_library),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                        style = EngravedSectionHeaderStyle,
+                        useGoldenIvoryBrush = false,
+                        primaryColor = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = "${uiState.items.size} من ${uiState.totalCount} سجل",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -125,6 +129,7 @@ fun PrayerLibraryScreen(
                         Text(
                             text = stringResource(R.string.search_prayers_hint),
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -141,7 +146,8 @@ fun PrayerLibraryScreen(
                             IconButton(onClick = { onSearchQueryChange("") }) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
-                                    contentDescription = "مسح البحث"
+                                    contentDescription = "مسح البحث",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -149,6 +155,8 @@ fun PrayerLibraryScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -362,7 +370,7 @@ private fun LibraryPrayerCard(
             ) {
                 Text(
                     text = rec.name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    style = EngravedPrayerTitleStyle,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 

@@ -198,13 +198,15 @@ class UserSettingsRepository(private val context: Context) {
         latitude: Double,
         longitude: Double,
         nearestCity: CityLocation,
-        timeZoneId: String
+        timeZoneId: String,
+        detailedCityNameAr: String = nearestCity.nameAr,
+        detailedCountryNameAr: String = nearestCity.countryAr
     ) {
         if (!LocationProfile.isValidCoordinates(latitude, longitude)) return
         context.rafiqDataStore.edit { prefs ->
             prefs[Keys.CITY_ID] = "gps_${nearestCity.id}"
-            prefs[Keys.CITY_NAME] = nearestCity.nameAr
-            prefs[Keys.COUNTRY_NAME] = nearestCity.countryAr
+            prefs[Keys.CITY_NAME] = detailedCityNameAr.ifBlank { nearestCity.nameAr }
+            prefs[Keys.COUNTRY_NAME] = detailedCountryNameAr.ifBlank { nearestCity.countryAr }
             prefs[Keys.LATITUDE] = latitude
             prefs[Keys.LONGITUDE] = longitude
             prefs[Keys.TIMEZONE_ID] = timeZoneId
@@ -256,12 +258,12 @@ class UserSettingsRepository(private val context: Context) {
 
     suspend fun setMinuteAdjustments(adjustments: PrayerMinuteAdjustments) {
         context.rafiqDataStore.edit { prefs ->
-            prefs[Keys.ADJ_FAJR] = adjustments.fajr.coerceIn(-30, 30)
-            prefs[Keys.ADJ_SUNRISE] = adjustments.sunrise.coerceIn(-30, 30)
-            prefs[Keys.ADJ_DHUHR] = adjustments.dhuhr.coerceIn(-30, 30)
-            prefs[Keys.ADJ_ASR] = adjustments.asr.coerceIn(-30, 30)
-            prefs[Keys.ADJ_MAGHRIB] = adjustments.maghrib.coerceIn(-30, 30)
-            prefs[Keys.ADJ_ISHA] = adjustments.isha.coerceIn(-30, 30)
+            prefs[Keys.ADJ_FAJR] = adjustments.fajr.coerceIn(-60, 60)
+            prefs[Keys.ADJ_SUNRISE] = adjustments.sunrise.coerceIn(-60, 60)
+            prefs[Keys.ADJ_DHUHR] = adjustments.dhuhr.coerceIn(-60, 60)
+            prefs[Keys.ADJ_ASR] = adjustments.asr.coerceIn(-60, 60)
+            prefs[Keys.ADJ_MAGHRIB] = adjustments.maghrib.coerceIn(-60, 60)
+            prefs[Keys.ADJ_ISHA] = adjustments.isha.coerceIn(-60, 60)
         }
     }
 

@@ -10,6 +10,8 @@ import android.net.Uri
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,8 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -67,19 +71,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.ui.components.EngravedCalligraphyText
 import com.example.ui.theme.ArefRuqaaFontFamily
-import com.example.ui.theme.EngravedWelcomeNameStyle
-import com.example.ui.theme.EngravedWelcomeTitleStyle
 import com.example.ui.theme.GoldAccent
 import kotlinx.coroutines.delay
 
 /**
- * شاشة الترحيب السينمائية عند فتح التطبيق:
- * 1. تشغّل الفيديو بملء الشاشة وزوايا التطبيق بالكامل (Center-Crop) دون أي عناصر تحكم مرئية.
- * 2. تحترم وضع الصامت في الهاتف (تشغّل المؤثر الصوتي الهادئ في الوضع العام فقط).
- * 3. تثبت في نهاية الفيديو بسلاسة تامة على الإطار الزمردي المذهّب الأخير (img_intro_final_frame).
- * 4. تعرض رسالة ترحيبية بيضاء منقوشة بأسلوب شاشات iPhone الفاخرة («مرحباً بك» / «مرحباً يا ...»).
- * 5. تدعم التخطي الفوري باللمس عندما يكون الاسم محفوظاً لضمان سرعة واستقرار الدخول في كل مرة.
+ * شاشة الترحيب السينمائية عند فتح التطبيق (الإصدار الهندسي v2.0):
+ * 1. تشغّل الفيديو كاملاً بدون أي اقتصاص (Frame-Exact Fit) فوق خلفية زمردية متطابقة (#0E3B33).
+ * 2. عند انتهاء الفيديو الطبيعي (STATE_ENDED / onCompletion)، تتلاشى طبقة الفيديو خلال 350ms
+ *    لتستقر بسلاسة مطلقة وصفر قفزة بصرية على الإطار النهائي المطابق (img_intro_final_frame)، ثم تحرر موارد المشغل فوراً.
+ * 3. تعرض نقش «مرحباً» واسم المستخدم بخط الرقعة العربي الأصيل مائلاً بزاوية فنية (-6°) مع حركة ظهور
+ *    من اليمين إلى اليسار (RTL Reveal Mask) وتدرج عاجي-ذهبي وظل نحت عميق يحاكي ترحيب أجهزة iPhone.
+ * 4. تدعم التخطي باللمس بعد 400ms عندما يكون الاسم محفوظاً لضمان سرعة الدخول.
  */
 @Composable
 fun WelcomeIntroOverlay(
@@ -92,31 +96,56 @@ fun WelcomeIntroOverlay(
     val focusManager = LocalFocusManager.current
 
     var videoFinished by remember { mutableStateOf(false) }
+    var releaseVideoResources by remember { mutableStateOf(false) }
     var showGreetingCard by remember { mutableStateOf(false) }
+    var canTouchSkip by remember { mutableStateOf(false) }
     var draftName by remember(savedUserName) { mutableStateOf(savedUserName) }
     var justConfirmedName by remember { mutableStateOf(false) }
 
-    // Reveal the engraved greeting smoothly and ensure a deterministic fallback timer if hardware decoder lags
-    LaunchedEffect(Unit) {
-        delay(1_200L)
-        showGreetingCard = true
-        delay(3_200L)
-        videoFinished = true
-    }
+    val videoLayerAlpha by animateFloatAsState(
+        targetValue = if (videoFinished) 0f else 1f,
+        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+        finishedListener = { alpha ->
+            if (alpha == 0f) {
+                releaseVideoResources = true
+            }
+        },
+        label = "videoCrossfadeAlpha"
+    )
 
-    // When video finishes and the user already had a saved name, hold the engraved greeting for 1.8s then transition to Home
-    LaunchedEffect(videoFinished, savedUserName, justConfirmedName) {
-        if (videoFinished && savedUserName.isNotBlank() && !justConfirmedName) {
+    val rtlRevealProgress by animateFloatAsState(
+        targetValue = if (showGreetingCard) 1f else 0f,
+        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        label = "rtlCalligraphyReveal"
+    )
+
+    // Enable instant touch-to-skip after 400ms and provide a safety timeout only if hardware video decoder stalls (>10s)
+    LaunchedEffect(Unit) {
+        delay(400L)
+        canTouchSkip = true
+        delay(9_600L)
+        if (!videoFinished) {
+            videoFinished = true
             showGreetingCard = true
-            delay(1_800L)
-            onDismissIntro()
         }
     }
 
-    // When the user types and confirms their name on first launch, show the full engraved "مرحباً يا [الاسم]" for 1.4s then enter Home
+    // When video completes naturally, reveal the slanted iPhone-style engraved greeting on the final frame
+    LaunchedEffect(videoFinished, savedUserName, justConfirmedName) {
+        if (videoFinished) {
+            showGreetingCard = true
+            if (savedUserName.isNotBlank() && !justConfirmedName) {
+                delay(2_200L)
+                onDismissIntro()
+            }
+        }
+    }
+
+    // When the user types and confirms their name on first launch, showcase the engraved "مرحباً يا [الاسم]" then enter Home
     LaunchedEffect(justConfirmedName) {
         if (justConfirmedName) {
-            delay(1_400L)
+            showGreetingCard = true
+            delay(1_800L)
             onDismissIntro()
         }
     }
@@ -126,59 +155,66 @@ fun WelcomeIntroOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF062C27))
+            .background(Color(0xFF0E3B33))
             .clickable(
                 interactionSource = touchToSkipInteraction,
                 indication = null
             ) {
-                // Allow instant touch-to-skip when user already saved their name
+                if (!canTouchSkip) return@clickable
                 if (savedUserName.isNotBlank()) {
-                    onDismissIntro()
+                    if (!videoFinished) {
+                        videoFinished = true
+                        showGreetingCard = true
+                    } else {
+                        onDismissIntro()
+                    }
                 } else {
-                    showGreetingCard = true
                     videoFinished = true
+                    showGreetingCard = true
                 }
             }
             .testTag("welcome_intro_overlay"),
         contentAlignment = Alignment.Center
     ) {
-        // Layer 1 (Base): Final frame image permanently anchored full-screen so when the video completes,
-        // it rests on the exact final frame with zero black flash.
+        // Layer 1 (Base): Final frame image permanently pre-loaded with identical Fit scaling so when the video
+        // crossfades out at completion, there is zero cropping, zero black flash, and zero visual jump.
         Image(
             painter = painterResource(R.drawable.img_intro_final_frame),
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Layer 2: Edge-to-Edge Full-Screen Decorative Video (no controls, no pause, center-cropped to screen corners)
-        if (!videoFinished) {
+        // Layer 2: Uncropped Video Player (TextureView) with smooth 350ms alpha crossfade on completion
+        if (!releaseVideoResources) {
             SeamlessIntroVideoPlayer(
                 context = context,
                 onVideoCompleted = {
-                    showGreetingCard = true
                     videoFinished = true
+                    showGreetingCard = true
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(if (videoFinished) 0f else 1f)
+                    .alpha(videoLayerAlpha)
             )
         }
 
-        // Layer 3: Subtle vignette for high-contrast white engraved calligraphy readability
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x33000000),
-                            Color(0x55041F1B),
-                            Color(0x44000000)
+        // Layer 3: Subtle atmospheric vignette once greeting appears for crystal-clear engraved readability
+        if (showGreetingCard) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x33041A16),
+                                Color(0x66041F1B),
+                                Color(0x55041A16)
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
 
         // Top-corner quick skip pill for instant entry anytime
         Box(
@@ -191,29 +227,29 @@ fun WelcomeIntroOverlay(
             Surface(
                 onClick = onDismissIntro,
                 shape = RoundedCornerShape(50),
-                color = Color(0x4D04221E),
-                border = BorderStroke(0.8.dp, GoldAccent.copy(alpha = 0.55f)),
+                color = Color(0x6604221E),
+                border = BorderStroke(0.9.dp, GoldAccent.copy(alpha = 0.65f)),
                 modifier = Modifier.testTag("welcome_skip_button")
             ) {
                 Text(
                     text = "تخطي للدخول",
                     style = MaterialTheme.typography.labelMedium.copy(
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontWeight = FontWeight.SemiBold
+                        color = Color(0xFFFFFDF7),
+                        fontWeight = FontWeight.Bold
                     ),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
         }
 
-        // Layer 4: Engraved White Calligraphy Greeting & Name Input / Confirmation
+        // Layer 4: Slanted Engraved iPhone-Style Calligraphy Greeting ("مرحباً") & Name Input
         AnimatedVisibility(
             visible = showGreetingCard,
-            enter = fadeIn(animationSpec = tween(550)) + scaleIn(
+            enter = fadeIn(animationSpec = tween(450)) + scaleIn(
                 initialScale = 0.95f,
-                animationSpec = tween(550)
+                animationSpec = tween(500, easing = FastOutSlowInEasing)
             ),
-            exit = fadeOut(animationSpec = tween(350))
+            exit = fadeOut(animationSpec = tween(300))
         ) {
             val activeDisplayName = when {
                 justConfirmedName -> draftName.trim()
@@ -230,34 +266,60 @@ fun WelcomeIntroOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Top ornamental golden-white divider
+                // Top ornamental golden-ivory bar
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = GoldAccent.copy(alpha = 0.75f),
+                    color = GoldAccent.copy(alpha = 0.85f),
                     modifier = Modifier
-                        .widthIn(min = 72.dp, max = 96.dp)
+                        .widthIn(min = 76.dp, max = 104.dp)
                         .height(2.5.dp)
                 ) {}
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Primary engraved white iPhone-style Arabic greeting ("مرحباً بك" or "مرحباً يا")
-                Text(
-                    text = if (activeDisplayName.isNotBlank()) "مرحباً يا" else "مرحباً بك",
-                    style = EngravedWelcomeTitleStyle,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag("welcome_engraved_heading")
-                )
-
-                // Live engraved name display directly underneath in the exact same white calligraphic style
-                if (activeDisplayName.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = activeDisplayName,
-                        style = EngravedWelcomeNameStyle,
+                // Slanted (-6°) iPhone-style RTL reveal calligraphy container
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawWithContent {
+                            val revealWidth = size.width * rtlRevealProgress
+                            val leftEdge = (size.width - revealWidth).coerceAtLeast(0f)
+                            clipRect(
+                                left = leftEdge,
+                                top = -24f,
+                                right = size.width,
+                                bottom = size.height + 24f
+                            ) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                ) {
+                    EngravedCalligraphyText(
+                        text = if (activeDisplayName.isNotBlank()) "مرحباً يا" else "مرحباً بك",
+                        fontFamily = ArefRuqaaFontFamily,
+                        fontSize = 52.sp,
+                        lineHeight = 76.sp,
+                        slantDegrees = -6f,
+                        useGoldenIvoryBrush = true,
+                        shadowColor = Color(0xDD021512),
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.testTag("welcome_engraved_user_name")
+                        modifier = Modifier.testTag("welcome_engraved_heading")
                     )
+
+                    if (activeDisplayName.isNotBlank()) {
+                        EngravedCalligraphyText(
+                            text = activeDisplayName,
+                            fontFamily = ArefRuqaaFontFamily,
+                            fontSize = 44.sp,
+                            lineHeight = 66.sp,
+                            slantDegrees = -6f,
+                            useGoldenIvoryBrush = true,
+                            shadowColor = Color(0xDD021512),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("welcome_engraved_user_name")
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -265,7 +327,7 @@ fun WelcomeIntroOverlay(
                 Text(
                     text = "رفيق الصلاة والسنن",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        color = GoldAccent,
+                        color = Color(0xFFE8D2A6),
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
                     ),
@@ -278,8 +340,8 @@ fun WelcomeIntroOverlay(
                 if (savedUserName.isBlank() && !justConfirmedName) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0x59052924),
-                        border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.65f)),
+                        color = Color(0x73062621),
+                        border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.75f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -288,9 +350,9 @@ fun WelcomeIntroOverlay(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "اختر اسمك ليُحفظ في ذاكرة التطبيق ويظهر في ترحيبك دائماً",
+                                text = "اختر اسمك ليُحفظ في ذاكرة التطبيق ويظهر منقوشاً في ترحيبك دائماً",
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = Color.White.copy(alpha = 0.9f)
+                                    color = Color(0xFFFFFDF7)
                                 ),
                                 textAlign = TextAlign.Center
                             )
@@ -300,9 +362,9 @@ fun WelcomeIntroOverlay(
                                 onValueChange = { if (it.length <= 30) draftName = it },
                                 placeholder = {
                                     Text(
-                                        text = "اكتب اسمك هنا (مثال: محمد، علي…)",
+                                        text = "اكتب اسمك هنا (مثال: محمد أحمد…)",
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            color = Color.White.copy(alpha = 0.6f)
+                                            color = Color.White.copy(alpha = 0.65f)
                                         ),
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth()
@@ -312,19 +374,19 @@ fun WelcomeIntroOverlay(
                                     fontFamily = ArefRuqaaFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 24.sp,
-                                    color = Color.White,
+                                    color = Color(0xFFFFFDF7),
                                     textAlign = TextAlign.Center
                                 ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.White,
-                                    unfocusedBorderColor = GoldAccent.copy(alpha = 0.7f),
+                                    focusedBorderColor = Color(0xFFFFFDF7),
+                                    unfocusedBorderColor = GoldAccent.copy(alpha = 0.8f),
                                     focusedContainerColor = Color(0x33FFFFFF),
                                     unfocusedContainerColor = Color(0x1FFFFFFF),
-                                    cursorColor = Color.White,
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
+                                    cursorColor = Color(0xFFFFFDF7),
+                                    focusedTextColor = Color(0xFFFFFDF7),
+                                    unfocusedTextColor = Color(0xFFFFFDF7)
                                 ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(
@@ -355,7 +417,7 @@ fun WelcomeIntroOverlay(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = GoldAccent,
-                                    contentColor = Color(0xFF062C27),
+                                    contentColor = Color(0xFF0B1F1B),
                                     disabledContainerColor = Color.White.copy(alpha = 0.25f),
                                     disabledContentColor = Color.White.copy(alpha = 0.55f)
                                 ),
@@ -367,7 +429,8 @@ fun WelcomeIntroOverlay(
                                 Text(
                                     text = "حفظ الاسم والدخول",
                                     style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0B1F1B)
                                     )
                                 )
                             }
@@ -379,23 +442,22 @@ fun WelcomeIntroOverlay(
                                 Text(
                                     text = "الدخول للرئيسية الآن",
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        color = Color.White.copy(alpha = 0.85f)
+                                        color = Color(0xFFFFFDF7).copy(alpha = 0.9f)
                                     )
                                 )
                             }
                         }
                     }
                 } else {
-                    // Subtle ornamental divider underneath the saved name
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth(0.6f)
+                        modifier = Modifier.fillMaxWidth(0.55f)
                     ) {
                         HorizontalDivider(
                             modifier = Modifier.weight(1f),
-                            thickness = 0.8.dp,
-                            color = GoldAccent.copy(alpha = 0.65f)
+                            thickness = 1.dp,
+                            color = GoldAccent.copy(alpha = 0.75f)
                         )
                     }
                 }
@@ -414,12 +476,8 @@ private fun SeamlessIntroVideoPlayer(
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching {
-                mediaPlayerRef.value?.stop()
-            }
-            runCatching {
-                mediaPlayerRef.value?.release()
-            }
+            runCatching { mediaPlayerRef.value?.stop() }
+            runCatching { mediaPlayerRef.value?.release() }
             mediaPlayerRef.value = null
         }
     }
@@ -453,7 +511,7 @@ private fun SeamlessIntroVideoPlayer(
                             val volume = if (isNormalRinger) 0.75f else 0f
                             mp.setVolume(volume, volume)
                             mp.setOnPreparedListener { player ->
-                                applyCenterCropTransform(
+                                applyUncroppedFitTransform(
                                     textureView = this@apply,
                                     viewWidth = width,
                                     viewHeight = height,
@@ -463,7 +521,7 @@ private fun SeamlessIntroVideoPlayer(
                                 player.start()
                             }
                             mp.setOnVideoSizeChangedListener { _, vWidth, vHeight ->
-                                applyCenterCropTransform(
+                                applyUncroppedFitTransform(
                                     textureView = this@apply,
                                     viewWidth = this@apply.width,
                                     viewHeight = this@apply.height,
@@ -490,7 +548,7 @@ private fun SeamlessIntroVideoPlayer(
                         height: Int
                     ) {
                         val player = mediaPlayerRef.value ?: return
-                        applyCenterCropTransform(
+                        applyUncroppedFitTransform(
                             textureView = this@apply,
                             viewWidth = width,
                             viewHeight = height,
@@ -515,10 +573,11 @@ private fun SeamlessIntroVideoPlayer(
 }
 
 /**
- * Scales the video to fill 100% of the screen width and height (Center-Crop) so there are
- * never black bars and the video matches the exact corners and dimensions of the app.
+ * Applies exact uncropped Fit-Center transform to the TextureView so that 100% of the video frame
+ * is visible without any edge cropping on tall 20:9 / 19.5:9 displays and matches ContentScale.Fit
+ * on img_intro_final_frame pixel-for-pixel.
  */
-private fun applyCenterCropTransform(
+private fun applyUncroppedFitTransform(
     textureView: TextureView,
     viewWidth: Int,
     viewHeight: Int,
@@ -532,11 +591,13 @@ private fun applyCenterCropTransform(
     val scaleX: Float
     val scaleY: Float
     if (videoAspect > viewAspect) {
-        scaleX = videoAspect / viewAspect
-        scaleY = 1f
-    } else {
+        // Video is wider than view: fit width (scaleX = 1f), letterbox height proportionally
         scaleX = 1f
         scaleY = viewAspect / videoAspect
+    } else {
+        // Video is taller/narrower than view: fit height (scaleY = 1f), pillarbox width proportionally
+        scaleX = videoAspect / viewAspect
+        scaleY = 1f
     }
 
     val pivotX = viewWidth / 2f

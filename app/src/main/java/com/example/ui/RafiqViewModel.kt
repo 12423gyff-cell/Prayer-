@@ -24,6 +24,7 @@ import com.example.domain.BuiltInCities
 import com.example.domain.CalculationMethod
 import com.example.domain.CityLocation
 import com.example.domain.DailyPrayerSchedule
+import com.example.domain.DetailedLocationResolver
 import com.example.domain.FardKey
 import com.example.domain.HighLatitudeRule
 import com.example.domain.IqamahDurations
@@ -81,6 +82,7 @@ data class HomeUiState(
     val nextPrayerName: String = "",
     val nextPrayerId: String = FardKey.FAJR.prayerId,
     val nextPrayerTimeText: String = "",
+    val nextPrayerTargetMillis: Long = 0L,
     val nextPrayerIsTomorrow: Boolean = false,
     val countdownText: String = "00:00:00",
     val sunriseTimeText: String = "",
@@ -309,6 +311,7 @@ class RafiqViewModel(
             nextPrayerName = next.displayName,
             nextPrayerId = next.prayerId,
             nextPrayerTimeText = engine.formatTime(next.triggerTimeMillis, tz, settings.use24HourFormat),
+            nextPrayerTargetMillis = next.triggerTimeMillis,
             nextPrayerIsTomorrow = next.isTomorrow,
             countdownText = engine.formatCountdown(next.triggerTimeMillis, now),
             sunriseTimeText = sunriseStr,
@@ -465,7 +468,19 @@ class RafiqViewModel(
         viewModelScope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
-                _nowMillis.value = now
+                val prevNow = _nowMillis.value
+                val currentHome = homeUiState.value
+                val minuteChanged = (now / 60_000L) != (prevNow / 60_000L)
+                val targetReached = currentHome.nextPrayerTargetMillis in 1..now
+                val iqamahActive = currentHome.iqamahState.isVisibleOnHome
+
+                // Anti-Jank: Only emit _nowMillis to trigger StateFlow combine when minute changes,
+                // prayer boundary is reached, or Iqamah countdown banner is actively visible.
+                // Per-second next-prayer countdown is isolated inside IsolatedCountdownTicker!
+                if (minuteChanged || targetReached || iqamahActive) {
+                    _nowMillis.value = now
+                }
+
                 val currentSettings = userSettings.value
                 val tz = TimeZone.getTimeZone(currentSettings.timeZoneId)
                 val todayKey = formatDateKey(Calendar.getInstance(tz).apply { timeInMillis = now })
@@ -605,31 +620,23 @@ class RafiqViewModel(
             val status = PermissionStatusChecker.check(container.appContext)
             _permissionStatus.value = status
             if (!status.hasCoarseLocation) {
-                _messages.tryEmit("لم يُمنح إذن الموقع؛ تم الإبقاء على الموقع المحفوظ")
+                _messages.tryEmit("لم يُمنح إذن الموقع؛ يرجى السماح بإذن الموقع لتحديد موقعك التفصيلي")
                 return@launch
             }
-            val lm = container.appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-            val providers = lm?.getProviders(true).orEmpty()
-            var bestLoc: android.location.Location? = null
-            for (provider in providers) {
-                val loc = runCatching { lm?.getLastKnownLocation(provider) }.getOrNull() ?: continue
-                if (bestLoc == null || loc.accuracy < bestLoc.accuracy) {
-                    bestLoc = loc
-                }
-            }
-            if (bestLoc != null && LocationProfile.isValidCoordinates(bestLoc.latitude, bestLoc.longitude)) {
-                val nearest = BuiltInCities.findNearest(bestLoc.latitude, bestLoc.longitude)
-                val deviceTz = TimeZone.getDefault().id
+            val resolved = DetailedLocationResolver.resolveLiveLocation(container.appContext)
+            if (resolved != null && LocationProfile.isValidCoordinates(resolved.latitude, resolved.longitude)) {
                 settingsRepo.setGpsCoordinates(
-                    latitude = bestLoc.latitude,
-                    longitude = bestLoc.longitude,
-                    nearestCity = nearest,
-                    timeZoneId = deviceTz
+                    latitude = resolved.latitude,
+                    longitude = resolved.longitude,
+                    nearestCity = resolved.nearestBuiltInCity,
+                    timeZoneId = resolved.timeZoneId,
+                    detailedCityNameAr = resolved.detailedAreaNameAr,
+                    detailedCountryNameAr = resolved.countryNameAr
                 )
                 rescheduleInternal()
-                _messages.tryEmit("تم تحديث الموقع عبر GPS (أقرب مدينة: ${nearest.nameAr})")
+                _messages.tryEmit("تم تحديث الموقع التفصيلي عبر GPS: ${resolved.detailedAreaNameAr} — ${resolved.countryNameAr}")
             } else {
-                _messages.tryEmit("تعذر قراءة إحداثيات GPS حالياً؛ تم الإبقاء على الموقع المحفوظ")
+                _messages.tryEmit("تعذر قراءة إحداثيات GPS حالياً؛ تأكد من تفعيل خدمة الموقع في الهاتف")
             }
         }
     }

@@ -1,8 +1,10 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -29,10 +31,15 @@ data class RafiqExtendedColors(
     val goldAccent: Color,
     val warningBg: Color,
     val warningText: Color,
+    val successBg: Color,
+    val successText: Color,
     val neutralBadgeBg: Color,
     val neutralBadgeText: Color,
     val solidActionBg: Color,
     val solidActionContent: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val cardSurface: Color,
     val isDark: Boolean
 )
 
@@ -44,10 +51,15 @@ val RafiqLightExtendedColors = RafiqExtendedColors(
     goldAccent = GoldAccent,
     warningBg = WarningBadgeBg,
     warningText = WarningBadgeText,
+    successBg = SuccessBadgeBg,
+    successText = SuccessBadgeText,
     neutralBadgeBg = NeutralBadgeBg,
     neutralBadgeText = InkSecondary,
     solidActionBg = TealPrimary,
     solidActionContent = Color.White,
+    textPrimary = InkPrimary,
+    textSecondary = InkSecondary,
+    cardSurface = PureWhiteSurface,
     isDark = false
 )
 
@@ -59,10 +71,15 @@ val RafiqDarkExtendedColors = RafiqExtendedColors(
     goldAccent = DarkGoldAccent,
     warningBg = DarkWarningBadgeBg,
     warningText = DarkWarningBadgeText,
+    successBg = DarkSuccessBadgeBg,
+    successText = DarkSuccessBadgeText,
     neutralBadgeBg = DarkNeutralBadgeBg,
     neutralBadgeText = DarkNeutralBadgeText,
     solidActionBg = DarkSolidActionBg,
     solidActionContent = Color.White,
+    textPrimary = DarkInkPrimary,
+    textSecondary = DarkInkSecondary,
+    cardSurface = DarkSurface,
     isDark = true
 )
 
@@ -105,7 +122,7 @@ val RafiqDarkColorScheme = darkColorScheme(
     onPrimary = DarkOnTealPrimary,
     primaryContainer = DarkSoftMintCard,
     onPrimaryContainer = DarkSoftMintText,
-    secondary = DarkTealPrimary,
+    secondary = DarkTealSecondary,
     onSecondary = DarkOnTealPrimary,
     secondaryContainer = DarkSurfaceVariant,
     onSecondaryContainer = DarkInkPrimary,
@@ -119,8 +136,8 @@ val RafiqDarkColorScheme = darkColorScheme(
     onSurface = DarkInkPrimary,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkInkSecondary,
-    outline = Color(0xFF314A43),
-    outlineVariant = Color(0xFF243933),
+    outline = Color(0xFF2B4740),
+    outlineVariant = Color(0xFF1F3831),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF531612),
@@ -145,8 +162,15 @@ fun RafiqTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
+            // Explicitly disable Android/MIUI/HyperOS hardware Force Dark on the root Compose View and Window decorView
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                view.isForceDarkAllowed = false
+            }
             val window = (view.context as? Activity)?.window
             if (window != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.decorView.isForceDarkAllowed = false
+                }
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !darkTheme
                 controller.isAppearanceLightNavigationBars = !darkTheme
@@ -156,7 +180,8 @@ fun RafiqTheme(
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
-        LocalRafiqColors provides extendedColors
+        LocalRafiqColors provides extendedColors,
+        LocalContentColor provides colorScheme.onSurface
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

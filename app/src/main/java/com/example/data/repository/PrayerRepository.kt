@@ -12,6 +12,8 @@ import com.example.domain.FardKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class PrayerWithUserState(
@@ -35,6 +37,8 @@ class PrayerRepository(
     private val context: Context,
     private val prayerDao: PrayerDao
 ) {
+    private val catalogMutex = Mutex()
+
     val allPrayersWithState: Flow<List<PrayerWithUserState>> = combine(
         prayerDao.observeAllRecords(),
         prayerDao.observeAllUserStates()
@@ -81,24 +85,35 @@ class PrayerRepository(
     }
 
     suspend fun ensureSeededFromAssets(): CatalogImportReport = withContext(Dispatchers.IO) {
-        val existingCount = prayerDao.countRecords()
-        val hasCoreMeta = prayerDao.getMetaOnce("core_sources") != null
-        if (existingCount > 0 && hasCoreMeta) {
-            return@withContext CatalogImportReport(
-                recordCount = existingCount,
-                synonymCount = prayerDao.getAllSynonymsOnce().size,
-                metaCount = 5,
-                warnings = emptyList()
-            )
+        catalogMutex.withLock {
+            val existingCount = prayerDao.countRecords()
+            val hasCoreMeta = prayerDao.getMetaOnce("core_sources") != null
+            if (existingCount > 0 && hasCoreMeta) {
+                return@withLock CatalogImportReport(
+                    recordCount = existingCount,
+                    synonymCount = prayerDao.getAllSynonymsOnce().size,
+                    metaCount = 5,
+                    warnings = emptyList()
+                )
+            }
+            val jsonText = context.assets.open("prayers_database.json").bufferedReader().use { it.readText() }
+            importFromJsonStringUnlocked(jsonText, seedInitialDefaults = existingCount == 0)
         }
-        val jsonText = context.assets.open("prayers_database.json").bufferedReader().use { it.readText() }
-        importFromJsonString(jsonText, seedInitialDefaults = existingCount == 0)
     }
 
     suspend fun importFromJsonString(
         jsonText: String,
         seedInitialDefaults: Boolean = false
     ): CatalogImportReport = withContext(Dispatchers.IO) {
+        catalogMutex.withLock {
+            importFromJsonStringUnlocked(jsonText, seedInitialDefaults)
+        }
+    }
+
+    private suspend fun importFromJsonStringUnlocked(
+        jsonText: String,
+        seedInitialDefaults: Boolean = false
+    ): CatalogImportReport {
         val parsed = PrayerDatabaseParser.parse(jsonText)
         require(parsed.records.isNotEmpty()) {
             "ملف قاعدة البيانات لا يحتوي على أي سجلات صلوات صالحة؛ تم الحفاظ على البيانات الحالية"
@@ -128,7 +143,7 @@ class PrayerRepository(
             prayerDao.insertUserStatesIgnore(initialStates)
         }
 
-        CatalogImportReport(
+        return CatalogImportReport(
             recordCount = parsed.records.size,
             synonymCount = parsed.synonyms.size,
             metaCount = parsed.meta.size,
