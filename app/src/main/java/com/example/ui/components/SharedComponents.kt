@@ -122,7 +122,7 @@ fun EngravedCalligraphyText(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle? = null,
-    fontFamily: FontFamily = ArefRuqaaFontFamily,
+    fontFamily: FontFamily = com.example.ui.theme.KhalidArtBoldFontFamily,
     fontSize: TextUnit = 32.sp,
     lineHeight: TextUnit = 50.sp,
     slantDegrees: Float = 0f,

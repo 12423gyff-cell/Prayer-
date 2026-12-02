@@ -243,6 +243,9 @@ class VoiceReminderScheduler(
 
     /**
      * Picks the best time-contextual clip for [nowMillis] without repeating recent clips.
+     * Continuously alternates between the dedicated short Salawat clip (`salawat_short_continuous`)
+     * and one of the 31 long spiritual reminder clips (`dhikr_01..dhikr_31`) on both periodic
+     * 15-minute triggers and screen unlock events (unless approaching prayer prep window).
      */
     suspend fun selectContextualClipForMoment(
         nowMillis: Long = System.currentTimeMillis(),
@@ -262,13 +265,52 @@ class VoiceReminderScheduler(
             todaySchedule = triple.today,
             tomorrowSchedule = triple.tomorrow
         )
+
+        val catalog = voiceReminderRepository.getCatalogSync()
+        val lastPlayedId = settings.lastPlayedVoiceClipId
+
+        // Night-Before Fasting Reminder (Monday, Thursday, and White Days 13, 14, 15 Hijri):
+        // On the evening/night before a fasting day, play the appropriate fasting clip
+        // (White Days clip for 13/14/15 Hijri, or one of the two Monday/Thursday clips)
+        val fastingTomorrow = com.example.domain.HijriFastingEngine.evaluateTomorrowFasting(
+            nowMillis = nowMillis,
+            timeZone = triple.timeZone,
+            hijriAdjustmentDays = settings.hijriAdjustmentDays,
+            lastPlayedClipId = lastPlayedId
+        )
+        val inEveningFastingWindow = com.example.domain.HijriFastingEngine.isEveningNightBeforeFastingWindow(
+            nowMillis = nowMillis,
+            todaySchedule = triple.today,
+            timeZone = triple.timeZone
+        )
+        if (fastingTomorrow.isFastingTomorrow && inEveningFastingWindow && lastPlayedId !in com.example.domain.HijriFastingEngine.FASTING_CLIP_IDS) {
+            val fastingClip = catalog.verifiedClips.firstOrNull { it.id == fastingTomorrow.primaryAudioClipId }
+            if (fastingClip != null) {
+                return@withContext fastingClip.copy(
+                    titleAr = "${fastingTomorrow.bannerTitleAr} — ${fastingTomorrow.bannerMessageAr}"
+                )
+            }
+        }
+
+        val shortSalawatClip = catalog.verifiedClips.firstOrNull {
+            it.id == VoiceReminderPolicy.SHORT_CONTINUOUS_SALAWAT_CLIP_ID
+        }
+
+        // Continuous Salawat alternation: whenever the last played clip was NOT the short continuous
+        // Salawat clip (and we are not in the pre-prayer preparation window), play the short Salawat clip!
+        // When the last played clip WAS the short Salawat clip, pick one of the 31 long Dhikr clips.
+        if (!preferPrep && shortSalawatClip != null && lastPlayedId != shortSalawatClip.id) {
+            return@withContext shortSalawatClip
+        }
+
         val recentIds = getRecentPlayedClipIds()
         voiceReminderRepository.pickContextualClip(
-            lastPlayedClipId = settings.lastPlayedVoiceClipId,
+            lastPlayedClipId = lastPlayedId,
             recentClipIds = recentIds,
             preferredContexts = preferredContexts,
             allowedContexts = allowedContexts,
-            preferPrayerPrep = preferPrep
+            preferPrayerPrep = preferPrep,
+            catalog = catalog
         )
     }
 

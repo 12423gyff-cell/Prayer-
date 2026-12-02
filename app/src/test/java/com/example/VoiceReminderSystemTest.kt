@@ -50,13 +50,27 @@ class VoiceReminderSystemTest {
     }.timeInMillis
 
     @Test
-    fun `all 30 bundled sheikh dhikr wav clips exist in assets and pass verification`() = runBlocking {
+    fun `all 35 bundled sheikh dhikr, salawat, and fasting clips exist in assets and pass verification`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = VoiceReminderRepository(context)
         val catalog = repo.refresh()
 
-        assertEquals("Expected all 30 Sheikh Dhikr clips in manifest", 30, catalog.clips.size)
-        assertEquals("Expected all 30 Sheikh Dhikr clips to be verified", 30, catalog.verifiedClips.size)
+        assertEquals("Expected all 35 Sheikh Dhikr, Salawat & Fasting clips in manifest", 35, catalog.clips.size)
+        assertEquals("Expected all 35 Sheikh Dhikr, Salawat & Fasting clips to be verified", 35, catalog.verifiedClips.size)
+
+        val shortSalawat = catalog.verifiedClips.firstOrNull { it.id == VoiceReminderPolicy.SHORT_CONTINUOUS_SALAWAT_CLIP_ID }
+        assertNotNull("Short continuous Salawat clip must be present", shortSalawat)
+        assertEquals(VoiceReminderTimeContext.SALAWAT, shortSalawat!!.timeContext)
+
+        val longSalawat31 = catalog.verifiedClips.firstOrNull { it.id == "dhikr_31" }
+        assertNotNull("Long Salawat clip dhikr_31 must be present", longSalawat31)
+
+        val whiteDaysClip = catalog.verifiedClips.firstOrNull { it.id == com.example.domain.HijriFastingEngine.CLIP_WHITE_DAYS_ID }
+        assertNotNull("White Days fasting clip must be present", whiteDaysClip)
+        val monThuHadithClip = catalog.verifiedClips.firstOrNull { it.id == com.example.domain.HijriFastingEngine.CLIP_MON_THU_HADITH_ID }
+        assertNotNull("Monday/Thursday hadith fasting clip must be present", monThuHadithClip)
+        val monThuReminderClip = catalog.verifiedClips.firstOrNull { it.id == com.example.domain.HijriFastingEngine.CLIP_MON_THU_REMINDER_ID }
+        assertNotNull("Monday/Thursday reminder fasting clip must be present", monThuReminderClip)
 
         val contexts = catalog.verifiedClips.map { it.timeContext }.toSet()
         assertTrue(contexts.contains(VoiceReminderTimeContext.SALAWAT))
@@ -72,9 +86,13 @@ class VoiceReminderSystemTest {
             assertTrue("Clip ${clip.id} must have positive duration", clip.durationMs in 2000L..15000L)
             assertTrue("Clip ${clip.id} must have non-zero size", clip.fileSizeBytes > 100_000L)
             assertTrue("Clip ${clip.id} must have Arabic title", clip.titleAr.isNotBlank())
-            assertTrue("Clip ${clip.id} must be original WAV file", clip.fileName.endsWith(".wav"))
-            assertEquals("wav", clip.toAudioTrackEntry().format)
         }
+
+        // Verify Hijri Annual Timer milestones & Night-Before Fasting selection
+        val milestones = com.example.domain.HijriFastingEngine.buildAnnualHijriMilestones(middayMillis(), tz, 0)
+        assertTrue("Expected annual Hijri milestones to be non-empty", milestones.isNotEmpty())
+        val upcomingFasting = com.example.domain.HijriFastingEngine.getUpcomingFastingDays(middayMillis(), tz, 0, 6)
+        assertEquals(6, upcomingFasting.size)
     }
 
     @Test
@@ -155,40 +173,40 @@ class VoiceReminderSystemTest {
     }
 
     @Test
-    fun `screen unlock cooldown enforces 45 to 90 min gap and intentional random skip`() {
+    fun `screen unlock cooldown enforces 5 to 15 min gap and high responsiveness`() {
         val now = middayMillis()
-        val cooldown45m = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(0)
-        val cooldown90m = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(100)
-        assertEquals(45 * 60_000L, cooldown45m)
-        assertEquals(90 * 60_000L, cooldown90m)
+        val cooldown5m = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(0)
+        val cooldown15m = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(100)
+        assertEquals(5 * 60_000L, cooldown5m)
+        assertEquals(15 * 60_000L, cooldown15m)
 
-        // 1. Inside 45m cooldown -> strictly blocked with COOLDOWN_ACTIVE
+        // 1. Inside 5m cooldown -> strictly blocked with COOLDOWN_ACTIVE
         val blockedByCooldown = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
-            nowMillis = now + 20 * 60_000L,
+            nowMillis = now + 3 * 60_000L,
             lastReminderPlayedAtMillis = now,
-            nextEligibleUnlockMillis = now + 60 * 60_000L,
+            nextEligibleUnlockMillis = now + 10 * 60_000L,
             dailyPlayedCount = 1,
             randomRoll0To99 = 10
         )
         assertFalse(blockedByCooldown.allowed)
         assertEquals(VoiceGuardBlockReason.COOLDOWN_ACTIVE, blockedByCooldown.reason)
 
-        // 2. Past cooldown, but random roll >= 55 -> gently skipped with 15m snooze
+        // 2. Past cooldown, but random roll >= 85 -> gently skipped with 5m snooze
         val gentlySkipped = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
-            nowMillis = now + 65 * 60_000L,
+            nowMillis = now + 12 * 60_000L,
             lastReminderPlayedAtMillis = now,
-            nextEligibleUnlockMillis = now + 60 * 60_000L,
+            nextEligibleUnlockMillis = now + 10 * 60_000L,
             dailyPlayedCount = 1,
-            randomRoll0To99 = 80
+            randomRoll0To99 = 90
         )
         assertFalse(gentlySkipped.allowed)
         assertEquals(VoiceGuardBlockReason.RANDOM_SKIP_FOR_GENTLENESS, gentlySkipped.reason)
 
-        // 3. Past cooldown and random roll < 55 -> ALLOWED
+        // 3. Past cooldown and random roll < 85 -> ALLOWED
         val allowed = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
-            nowMillis = now + 65 * 60_000L,
+            nowMillis = now + 12 * 60_000L,
             lastReminderPlayedAtMillis = now,
-            nextEligibleUnlockMillis = now + 60 * 60_000L,
+            nextEligibleUnlockMillis = now + 10 * 60_000L,
             dailyPlayedCount = 1,
             randomRoll0To99 = 25
         )
@@ -491,7 +509,7 @@ class VoiceReminderSystemTest {
 
         settingsRepo.setVoiceRemindersEnabled(true)
         settingsRepo.setVoiceReminderScreenUnlockEnabled(true)
-        settingsRepo.setVoiceReminderIntervalMinutes(120)
+        settingsRepo.setVoiceReminderIntervalMinutes(15)
         settingsRepo.setVoiceReminderQuietHoursEnabled(true)
         settingsRepo.setVoiceReminderQuietHours(22, 6)
         settingsRepo.setVoiceReminderOnlyWhenScreenOn(true)
@@ -499,7 +517,7 @@ class VoiceReminderSystemTest {
         val saved = settingsRepo.getSettingsOnce()
         assertTrue(saved.voiceRemindersEnabled)
         assertTrue(saved.voiceReminderScreenUnlockEnabled)
-        assertEquals(120, saved.voiceReminderIntervalMinutes)
+        assertEquals(15, saved.voiceReminderIntervalMinutes)
         assertTrue(saved.voiceReminderQuietHoursEnabled)
         assertEquals(22, saved.voiceReminderQuietStartHour)
         assertEquals(6, saved.voiceReminderQuietEndHour)
@@ -513,14 +531,25 @@ class VoiceReminderSystemTest {
         )
         assertTrue("First screen unlock in safe window must be allowed", unlockReady.allowed)
 
-        // Record playback -> immediately enforces 45-90m cooldown on subsequent unlock
+        // Verify continuous Salawat alternation: when last played was dhikr_01, next selected is salawat_short_continuous
+        settingsRepo.setLastPlayedVoiceClipId("dhikr_01")
+        val firstPick = scheduler.selectContextualClipForMoment(nowMillis = safeTime, isScreenUnlock = true)
+        assertEquals(VoiceReminderPolicy.SHORT_CONTINUOUS_SALAWAT_CLIP_ID, firstPick?.id)
+
+        // And when last played was salawat_short_continuous, next selected is one of the 31 long clips
+        settingsRepo.setLastPlayedVoiceClipId(VoiceReminderPolicy.SHORT_CONTINUOUS_SALAWAT_CLIP_ID)
+        val secondPick = scheduler.selectContextualClipForMoment(nowMillis = safeTime, isScreenUnlock = true)
+        assertNotNull(secondPick)
+        assertNotEquals(VoiceReminderPolicy.SHORT_CONTINUOUS_SALAWAT_CLIP_ID, secondPick?.id)
+
+        // Record playback -> immediately enforces 5-15m cooldown on subsequent unlock
         scheduler.recordReminderPlayed("dhikr_01", nowMillis = safeTime, randomCooldownUnit0To100 = 50)
         val blockedRightAfter = scheduler.evaluateScreenUnlockReadiness(
-            nowMillis = safeTime + 10 * 60_000L,
+            nowMillis = safeTime + 3 * 60_000L,
             randomRoll0To99 = 10,
             screenInteractiveOverride = true
         )
-        assertFalse("Unlock 10m later must be blocked by 45-90m cooldown", blockedRightAfter.allowed)
+        assertFalse("Unlock 3m later must be blocked by 5-15m cooldown", blockedRightAfter.allowed)
         assertEquals(VoiceGuardBlockReason.COOLDOWN_ACTIVE, blockedRightAfter.reason)
 
         val scheduledAt = scheduler.reschedule(nowMillis = middayMillis())

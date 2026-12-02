@@ -25,25 +25,30 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,9 +61,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.settings.UserSettings
+import com.example.domain.HijriAnnualMilestone
+import com.example.domain.HijriFastingEngine
 import com.example.domain.PrayerTimeEngine
+import com.example.domain.TomorrowFastingReminderInfo
+import com.example.domain.UpcomingFastingDayItem
 import com.example.domain.formatDateKey
 import com.example.ui.components.EngravedCalligraphyText
+import com.example.ui.components.IslamicIcons
+import com.example.ui.components.IslamicMedallionIconBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.TealPrimary
@@ -89,6 +100,7 @@ data class MonthlyTimetableRow(
 fun MonthlyTimetableScreen(
     settings: UserSettings,
     onSetHijriAdjustment: (Int) -> Unit,
+    onPreviewFastingClip: (clipId: String, bannerTitleAr: String) -> Unit = { _, _ -> },
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,9 +109,15 @@ fun MonthlyTimetableScreen(
     val engine = remember { PrayerTimeEngine() }
     val listState = rememberLazyListState()
 
+    // 0 = المؤقت الهجري السنوي وصيام السنن | 1 = إمساكية ومواقيت الشهر
+    var activeTab by rememberSaveable { mutableIntStateOf(0) }
+
     var monthRows by remember { mutableStateOf<List<MonthlyTimetableRow>>(emptyList()) }
     var currentMonthHeaderHijri by remember { mutableStateOf("") }
     var currentMonthHeaderGregorian by remember { mutableStateOf("") }
+    var tomorrowFastingInfo by remember { mutableStateOf<TomorrowFastingReminderInfo?>(null) }
+    var upcomingFastingDays by remember { mutableStateOf<List<UpcomingFastingDayItem>>(emptyList()) }
+    var annualMilestones by remember { mutableStateOf<List<HijriAnnualMilestone>>(emptyList()) }
 
     // Off-main-thread calculation on Dispatchers.Default for zero jank
     LaunchedEffect(
@@ -126,6 +144,23 @@ fun MonthlyTimetableScreen(
             val hijriHeader = engine.formatHijriArabicDate(now, tz, settings.hijriAdjustmentDays)
             val gregHeader = engine.formatGregorianArabicDate(now, tz)
 
+            val tmrFasting = HijriFastingEngine.evaluateTomorrowFasting(
+                nowMillis = now,
+                timeZone = tz,
+                hijriAdjustmentDays = settings.hijriAdjustmentDays
+            )
+            val nextFasting = HijriFastingEngine.getUpcomingFastingDays(
+                nowMillis = now,
+                timeZone = tz,
+                hijriAdjustmentDays = settings.hijriAdjustmentDays,
+                limit = 8
+            )
+            val milestones = HijriFastingEngine.buildAnnualHijriMilestones(
+                nowMillis = now,
+                timeZone = tz,
+                hijriAdjustmentDays = settings.hijriAdjustmentDays
+            )
+
             val rows = (1..daysInMonth).map { day ->
                 val sched = engine.calculateDailySchedule(
                     year = year,
@@ -142,7 +177,6 @@ fun MonthlyTimetableScreen(
                     ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
                     locationId = settings.cityId
                 )
-                // Imsak is 10 minutes before Fajr
                 val imsakMillis = sched.fajrMillis - 10L * 60_000L
                 val dayCal = Calendar.getInstance(tz).apply {
                     set(Calendar.YEAR, year)
@@ -154,7 +188,6 @@ fun MonthlyTimetableScreen(
                     tz,
                     settings.hijriAdjustmentDays
                 )
-                // Shorten time without AM/PM suffix to fit tabular columns cleanly
                 fun shortTime(ms: Long): String {
                     val c = Calendar.getInstance(tz).apply { timeInMillis = ms }
                     val h24 = c.get(Calendar.HOUR_OF_DAY)
@@ -184,16 +217,17 @@ fun MonthlyTimetableScreen(
                     isToday = sched.dateKey == todayKey
                 )
             }
-            Triple(hijriHeader, gregHeader, rows)
+            listOf(hijriHeader, gregHeader, rows, tmrFasting, nextFasting, milestones)
         }
-        currentMonthHeaderHijri = computed.first
-        currentMonthHeaderGregorian = computed.second
-        monthRows = computed.third
-
-        val todayIdx = computed.third.indexOfFirst { it.isToday }
-        if (todayIdx > 2) {
-            runCatching { listState.scrollToItem(todayIdx) }
-        }
+        currentMonthHeaderHijri = computed[0] as String
+        currentMonthHeaderGregorian = computed[1] as String
+        @Suppress("UNCHECKED_CAST")
+        monthRows = computed[2] as List<MonthlyTimetableRow>
+        tomorrowFastingInfo = computed[3] as TomorrowFastingReminderInfo
+        @Suppress("UNCHECKED_CAST")
+        upcomingFastingDays = computed[4] as List<UpcomingFastingDayItem>
+        @Suppress("UNCHECKED_CAST")
+        annualMilestones = computed[5] as List<HijriAnnualMilestone>
     }
 
     Box(
@@ -230,9 +264,9 @@ fun MonthlyTimetableScreen(
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                         EngravedCalligraphyText(
-                            text = "جدول المواقيت والإمساكية",
-                            fontSize = 24.sp,
-                            lineHeight = 36.sp,
+                            text = "المؤقت الهجري والصيام والإمساكية",
+                            fontSize = 22.sp,
+                            lineHeight = 34.sp,
                             solidColor = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -421,86 +455,411 @@ fun MonthlyTimetableScreen(
                 }
             }
 
-            // Sticky Tabular Header (اليوم | إمساك | الفجر | الشروق | الظهر | العصر | المغرب | العشاء)
-            stickyHeader(key = "timetable_sticky_header") {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth()
+            // Tab Switcher: (1) المؤقت الهجري السنوي وصيام السنن | (2) جدول مواقيت الشهر والإمساكية
+            item(key = "timetable_tab_switcher") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
+                    FilterChip(
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0 },
+                        label = {
+                            Text(
+                                text = "المؤقت الهجري وصيام السنن",
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TimetableHeaderCell("اليوم", Modifier.weight(0.9f))
-                        TimetableHeaderCell("إمساك", Modifier.weight(1f))
-                        TimetableHeaderCell("الفجر", Modifier.weight(1f))
-                        TimetableHeaderCell("الشروق", Modifier.weight(1f))
-                        TimetableHeaderCell("الظهر", Modifier.weight(1f))
-                        TimetableHeaderCell("العصر", Modifier.weight(1f))
-                        TimetableHeaderCell("المغرب", Modifier.weight(1f))
-                        TimetableHeaderCell("العشاء", Modifier.weight(1f))
-                    }
+                            .weight(1f)
+                            .testTag("tab_hijri_annual_fasting"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ext.solidActionBg,
+                            selectedLabelColor = ext.solidActionContent
+                        )
+                    )
+                    FilterChip(
+                        selected = activeTab == 1,
+                        onClick = { activeTab = 1 },
+                        label = {
+                            Text(
+                                text = "إمساكية ومواقيت الشهر",
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tab_monthly_imsakiya"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ext.solidActionBg,
+                            selectedLabelColor = ext.solidActionContent
+                        )
+                    )
                 }
             }
 
-            // Monthly Rows with stable dateKey
-            items(
-                items = monthRows,
-                key = { it.dateKey }
-            ) { row ->
-                val rowBg = if (row.isToday) ext.softAccentBg else MaterialTheme.colorScheme.surface
-                val borderStroke = if (row.isToday) {
-                    BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary)
-                } else {
-                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = rowBg,
-                    border = borderStroke,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("timetable_row_${row.dayOfMonth}")
-                ) {
-                    Column(
+            if (activeTab == 0) {
+                // Section A: Night-Before Fasting Audio Reminder Card (with direct preview of the 3 clips)
+                item(key = "fasting_night_before_card") {
+                    RafiqCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 9.dp)
+                            .testTag("fasting_reminder_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                IslamicMedallionIconBadge(
+                                    icon = IslamicIcons.HijriCalendar,
+                                    size = 42.dp,
+                                    isHighlighted = true,
+                                    contentDescription = "تذكير الصيام"
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "تذكير صيام الإثنين والخميس والأيام البيض",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "يذكّرك تلقائياً في الليلة السابقة بشعار علوي وأحد التسجيلات الصوتية الثلاثة المخصصة",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            val tmr = tomorrowFastingInfo
+                            if (tmr != null && tmr.isFastingTomorrow) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ext.softAccentBg,
+                                    border = BorderStroke(1.dp, ext.goldAccent.copy(alpha = 0.7f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = tmr.bannerTitleAr,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = tmr.bannerMessageAr,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                            Text(
+                                text = "معاينة تسجيلات تذكير الصيام (مع الشعار العلوي):",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            Button(
+                                onClick = {
+                                    onPreviewFastingClip(
+                                        HijriFastingEngine.CLIP_WHITE_DAYS_ID,
+                                        "تذكير الليلة السابقة — صيام الأيام البيض (13 و14 و15 هـ)"
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ext.solidActionBg,
+                                    contentColor = ext.solidActionContent
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("preview_fasting_white_days_btn")
+                            ) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("تذكير صيام الأيام البيض (صيام ثلاثة أيام من كل شهر)")
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onPreviewFastingClip(
+                                            HijriFastingEngine.CLIP_MON_THU_HADITH_ID,
+                                            "تذكير الليلة السابقة — حديث صيام الإثنين والخميس"
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("preview_fasting_mon_thu_1_btn")
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("حديث الإثنين والخميس", maxLines = 1)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        onPreviewFastingClip(
+                                            HijriFastingEngine.CLIP_MON_THU_REMINDER_ID,
+                                            "تذكير الليلة السابقة — لا تنسَ صيام الإثنين والخميس"
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("preview_fasting_mon_thu_2_btn")
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("تذكير الإثنين والخميس", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Section B: Upcoming Fasting Days Schedule (Mondays, Thursdays, White Days 13-14-15)
+                item(key = "upcoming_fasting_header") {
+                    Text(
+                        text = "أقرب أيام الصيام القادمة (الإثنين والخميس والأيام البيض)",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
+                }
+
+                items(
+                    items = upcomingFastingDays,
+                    key = { "fasting_${it.epochMillis}" }
+                ) { item ->
+                    val dayCountdown = when (item.daysFromToday) {
+                        0 -> "اليوم"
+                        1 -> "غداً (تذكير الليلة)"
+                        2 -> "بعد يومين"
+                        in 3..10 -> "بعد ${item.daysFromToday} أيام"
+                        else -> "بعد ${item.daysFromToday} يوماً"
+                    }
+                    RafiqCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = if (item.daysFromToday <= 1) ext.softAccentBg else MaterialTheme.colorScheme.surface
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                IslamicMedallionIconBadge(
+                                    icon = IslamicIcons.HijriCalendar,
+                                    size = 38.dp,
+                                    isHighlighted = item.daysFromToday <= 1,
+                                    contentDescription = null
+                                )
+                                Column {
+                                    Text(
+                                        text = "${item.kind.labelAr} • ${item.hijriDate.weekdayNameAr}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "${item.hijriDate.formattedShortAr} (الموافق ${item.gregorianShortAr})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = {
+                                    onPreviewFastingClip(item.audioClipId, "تذكير: ${item.kind.labelAr}")
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = ext.solidActionBg,
+                                contentColor = ext.solidActionContent
+                            ) {
+                                Text(
+                                    text = dayCountdown,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Section C: Hijri Annual Timer & Seasonal Milestones (12 Hijri Months)
+                item(key = "annual_hijri_timer_header") {
+                    Text(
+                        text = "المؤقت الهجري السنوي ومواسم الطاعات",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp, start = 4.dp)
+                    )
+                }
+
+                items(
+                    items = annualMilestones,
+                    key = { "milestone_${it.id}" }
+                ) { milestone ->
+                    RafiqCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("hijri_milestone_${milestone.id}"),
+                        containerColor = if (milestone.isActiveToday) ext.softAccentBg else MaterialTheme.colorScheme.surface
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                IslamicMedallionIconBadge(
+                                    icon = IslamicIcons.RubElHizb,
+                                    size = 38.dp,
+                                    isHighlighted = milestone.daysRemaining <= 15,
+                                    contentDescription = null
+                                )
+                                Column {
+                                    Text(
+                                        text = milestone.titleAr,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "${milestone.targetHijriDateLabelAr} — ${milestone.subtitleAr}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ext.softAccentBg,
+                                border = BorderStroke(0.8.dp, ext.goldAccent.copy(alpha = 0.6f))
+                            ) {
+                                Text(
+                                    text = milestone.badgeLabelAr,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Sticky Tabular Header (اليوم | إمساك | الفجر | الشروق | الظهر | العصر | المغرب | العشاء)
+                stickyHeader(key = "timetable_sticky_header") {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${row.dayOfMonth}",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = if (row.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(0.9f)
-                            )
-                            TimetableValueCell(row.imsakText, row.isToday, Modifier.weight(1f), highlight = false)
-                            TimetableValueCell(row.fajrText, row.isToday, Modifier.weight(1f), highlight = true)
-                            TimetableValueCell(row.sunriseText, row.isToday, Modifier.weight(1f), highlight = false)
-                            TimetableValueCell(row.dhuhrText, row.isToday, Modifier.weight(1f), highlight = false)
-                            TimetableValueCell(row.asrText, row.isToday, Modifier.weight(1f), highlight = false)
-                            TimetableValueCell(row.maghribText, row.isToday, Modifier.weight(1f), highlight = true)
-                            TimetableValueCell(row.ishaText, row.isToday, Modifier.weight(1f), highlight = false)
+                            TimetableHeaderCell("اليوم", Modifier.weight(0.9f))
+                            TimetableHeaderCell("إمساك", Modifier.weight(1f))
+                            TimetableHeaderCell("الفجر", Modifier.weight(1f))
+                            TimetableHeaderCell("الشروق", Modifier.weight(1f))
+                            TimetableHeaderCell("الظهر", Modifier.weight(1f))
+                            TimetableHeaderCell("العصر", Modifier.weight(1f))
+                            TimetableHeaderCell("المغرب", Modifier.weight(1f))
+                            TimetableHeaderCell("العشاء", Modifier.weight(1f))
                         }
+                    }
+                }
 
-                        if (row.isToday) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "اليوم الحالي • ${row.hijriShortText}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
+                // Monthly Rows with stable dateKey
+                items(
+                    items = monthRows,
+                    key = { it.dateKey }
+                ) { row ->
+                    val rowBg = if (row.isToday) ext.softAccentBg else MaterialTheme.colorScheme.surface
+                    val borderStroke = if (row.isToday) {
+                        BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary)
+                    } else {
+                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = rowBg,
+                        border = borderStroke,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("timetable_row_${row.dayOfMonth}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 9.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${row.dayOfMonth}",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (row.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(0.9f)
+                                )
+                                TimetableValueCell(row.imsakText, row.isToday, Modifier.weight(1f), highlight = false)
+                                TimetableValueCell(row.fajrText, row.isToday, Modifier.weight(1f), highlight = true)
+                                TimetableValueCell(row.sunriseText, row.isToday, Modifier.weight(1f), highlight = false)
+                                TimetableValueCell(row.dhuhrText, row.isToday, Modifier.weight(1f), highlight = false)
+                                TimetableValueCell(row.asrText, row.isToday, Modifier.weight(1f), highlight = false)
+                                TimetableValueCell(row.maghribText, row.isToday, Modifier.weight(1f), highlight = true)
+                                TimetableValueCell(row.ishaText, row.isToday, Modifier.weight(1f), highlight = false)
+                            }
+
+                            if (row.isToday) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "اليوم الحالي • ${row.hijriShortText}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
+                            }
                         }
                     }
                 }

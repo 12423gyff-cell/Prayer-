@@ -719,13 +719,14 @@ fun SettingsScreen(
                 SettingsSubPage.LOCATION -> {
                     item(key = "subpage_location") {
                         SettingsGroupCard(
-                            title = "الموقع الجغرافي التفصيلي والمنطقة الزمنية",
+                            title = "الموقع الجغرافي والمنطقة الزمنية",
                             icon = Icons.Filled.LocationOn
                         ) {
                             SettingsActionRow(
                                 title = "الموقع الحالي (${settings.locationSource.labelAr})",
                                 subtitle = "${settings.cityName} — ${settings.countryName}\n" +
-                                    "(${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)}) • ${settings.timeZoneId}",
+                                    "الإحداثيات: (${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)})\n" +
+                                    "المنطقة الزمنية: ${settings.timeZoneId}",
                                 trailingText = "تغيير",
                                 testTag = "settings_city_button",
                                 icon = Icons.Filled.LocationOn,
@@ -761,7 +762,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Filled.GpsFixed, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("تحديد الموقع GPS")
+                                    Text("تحديد الموقع GPS", maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = { showCityDialog = true },
@@ -769,7 +770,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Filled.LocationCity, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("قائمة المدن", color = MaterialTheme.colorScheme.primary)
+                                    Text("قائمة المدن", color = MaterialTheme.colorScheme.primary, maxLines = 1)
                                 }
                             }
                             OutlinedButton(

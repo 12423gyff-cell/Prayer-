@@ -14,44 +14,38 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 /**
- * خط أميري (Amiri) — مخصص للأحاديث النبوية الشريفة، الآيات، الأدلة الشرعية، والعناوين التراثية.
+ * خط أوردو الفاخر (Urdu Typesetting — UrdType.ttf & UrdTypeb.ttf):
+ * مخصص لكلمة «مرحباً» واسم المستخدم في شاشة الترحيب الافتتاحية، وتحية القائمة الرئيسية،
+ * ولنصوص الأحاديث النبوية الشريفة والأدلة الشرعية.
  */
-val AmiriFontFamily = FontFamily(
-    Font(R.font.amiri, FontWeight.Normal),
-    Font(R.font.amiri, FontWeight.Medium),
-    Font(R.font.amiri, FontWeight.Bold)
+val UrduTypesettingFontFamily = FontFamily(
+    Font(R.font.urdu_typesetting_regular, FontWeight.Normal),
+    Font(R.font.urdu_typesetting_regular, FontWeight.Medium),
+    Font(R.font.urdu_typesetting_bold, FontWeight.SemiBold),
+    Font(R.font.urdu_typesetting_bold, FontWeight.Bold)
 )
 
 /**
- * خط القاهرة (Cairo) — مخصص لواجهة المستخدم، أسماء الصلوات، الأرقام، المواقيت، والعدادات.
+ * خط خالد آرت بولد (Khalid Art Bold — Khalid Art Bold.ttf):
+ * الخط الرسمي المعمّم على سائر واجهات التطبيق (القوائم، البطاقات، أسماء الصلوات، الأوقات، الإمساكية، البوصلة، والإعدادات).
  */
-val CairoFontFamily = FontFamily(
-    Font(R.font.cairo, FontWeight.Normal),
-    Font(R.font.cairo, FontWeight.Medium),
-    Font(R.font.cairo, FontWeight.SemiBold),
-    Font(R.font.cairo, FontWeight.Bold)
-)
-
-val TajawalFontFamily = FontFamily(
-    Font(R.font.tajawal, FontWeight.Normal),
-    Font(R.font.tajawal, FontWeight.Medium),
-    Font(R.font.tajawal, FontWeight.SemiBold),
-    Font(R.font.tajawal, FontWeight.Bold)
-)
-
-val NotoArabicFontFamily = FontFamily(
-    Font(R.font.noto_sans_arabic, FontWeight.Normal),
-    Font(R.font.noto_sans_arabic, FontWeight.Medium),
-    Font(R.font.noto_sans_arabic, FontWeight.Bold)
+val KhalidArtBoldFontFamily = FontFamily(
+    Font(R.font.khalid_art_bold, FontWeight.Normal),
+    Font(R.font.khalid_art_bold, FontWeight.Medium),
+    Font(R.font.khalid_art_bold, FontWeight.SemiBold),
+    Font(R.font.khalid_art_bold, FontWeight.Bold)
 )
 
 /**
- * خط الرقعة (Aref Ruqaa) — مخصص للعناوين الترحيبية المنقوشة والأسماء والشعارات.
+ * مرادفات التوافق المعماري لضمان عمل جميع الشاشات والمكونات بنفس الهوية الطباعية المحدثة:
+ * - AmiriFontFamily & ArefRuqaaFontFamily -> UrduTypesettingFontFamily (للترحيب والأحاديث)
+ * - CairoFontFamily & TajawalFontFamily & NotoArabicFontFamily -> KhalidArtBoldFontFamily (لسائر التطبيق)
  */
-val ArefRuqaaFontFamily = FontFamily(
-    Font(R.font.aref_ruqaa, FontWeight.Normal),
-    Font(R.font.aref_ruqaa, FontWeight.Bold)
-)
+val AmiriFontFamily: FontFamily = UrduTypesettingFontFamily
+val ArefRuqaaFontFamily: FontFamily = UrduTypesettingFontFamily
+val CairoFontFamily: FontFamily = KhalidArtBoldFontFamily
+val TajawalFontFamily: FontFamily = KhalidArtBoldFontFamily
+val NotoArabicFontFamily: FontFamily = KhalidArtBoldFontFamily
 
 private val ZeroClipArabicPlatformStyle = PlatformTextStyle(
     includeFontPadding = true
@@ -63,14 +57,14 @@ private val RelaxedArabicLineHeightStyle = LineHeightStyle(
 )
 
 /**
- * نمط خط الترحيب المنقوش باللون العاجي/الذهبي مع ظل نحت عميق يحاكي شاشات الترحيب الفاخرة في أجهزة iPhone.
+ * نمط خط الترحيب المنقوش («مرحباً») بخط أوردو (Urdu Typesetting) باللون الأبيض النقي الكبير مع ظل نحت عميق.
  */
 val EngravedWelcomeTitleStyle = TextStyle(
-    fontFamily = ArefRuqaaFontFamily,
+    fontFamily = UrduTypesettingFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 48.sp,
-    lineHeight = 72.sp,
-    color = Color(0xFFFFFDF7),
+    fontSize = 58.sp,
+    lineHeight = 88.sp,
+    color = Color.White,
     platformStyle = ZeroClipArabicPlatformStyle,
     lineHeightStyle = RelaxedArabicLineHeightStyle,
     shadow = Shadow(
@@ -80,12 +74,15 @@ val EngravedWelcomeTitleStyle = TextStyle(
     )
 )
 
+/**
+ * نمط اسم المستخدم في شاشة الترحيب بخط أوردو (Urdu Typesetting) باللون الأبيض النقي الكبير.
+ */
 val EngravedWelcomeNameStyle = TextStyle(
-    fontFamily = ArefRuqaaFontFamily,
+    fontFamily = UrduTypesettingFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 42.sp,
-    lineHeight = 64.sp,
-    color = Color(0xFFF5E6C4),
+    fontSize = 50.sp,
+    lineHeight = 76.sp,
+    color = Color.White,
     platformStyle = ZeroClipArabicPlatformStyle,
     lineHeightStyle = RelaxedArabicLineHeightStyle,
     shadow = Shadow(
@@ -95,11 +92,14 @@ val EngravedWelcomeNameStyle = TextStyle(
     )
 )
 
+/**
+ * نمط تحية «مرحباً يا [اسم المستخدم]» في ترويسة القائمة الرئيسية بخط أوردو (Urdu Typesetting).
+ */
 val EngravedHomeBannerGreetingStyle = TextStyle(
-    fontFamily = ArefRuqaaFontFamily,
+    fontFamily = UrduTypesettingFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 25.sp,
-    lineHeight = 40.sp,
+    fontSize = 30.sp,
+    lineHeight = 46.sp,
     color = Color(0xFFFFFDF7),
     platformStyle = ZeroClipArabicPlatformStyle,
     lineHeightStyle = RelaxedArabicLineHeightStyle,
@@ -111,131 +111,145 @@ val EngravedHomeBannerGreetingStyle = TextStyle(
 )
 
 /**
- * نمط عنوان القسم المنقوش بخط عربي أصيل وقوي مع ارتفاع سطر يمنع أي قص للتشكيل.
+ * نمط عنوان القسم المنقوش بخط خالد آرت بولد لسائر شاشات التطبيق مع ارتفاع سطر يمنع أي قص للتشكيل.
  */
 val EngravedSectionHeaderStyle = TextStyle(
-    fontFamily = ArefRuqaaFontFamily,
+    fontFamily = KhalidArtBoldFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 24.sp,
+    fontSize = 23.sp,
     lineHeight = 38.sp,
     platformStyle = ZeroClipArabicPlatformStyle,
     lineHeightStyle = RelaxedArabicLineHeightStyle
 )
 
 val EngravedPrayerTitleStyle = TextStyle(
-    fontFamily = AmiriFontFamily,
+    fontFamily = KhalidArtBoldFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 19.sp,
+    fontSize = 18.sp,
     lineHeight = 30.sp,
     platformStyle = ZeroClipArabicPlatformStyle,
     lineHeightStyle = RelaxedArabicLineHeightStyle
 )
 
 /**
- * نمط طباعي مخصص لنص الحديث النبوي الشريف المشكول بخط أميري مع ارتفاع سطر مريح للقراءة دون قص.
+ * نمط طباعي مخصص لنص الحديث النبوي الشريف المشكول بخط أوردو (Urdu Typesetting) مع ارتفاع سطر مريح للقراءة دون قص.
  */
 val HadithArabicTextStyle = TextStyle(
-    fontFamily = AmiriFontFamily,
+    fontFamily = UrduTypesettingFontFamily,
     fontWeight = FontWeight.Normal,
-    fontSize = 19.sp,
-    lineHeight = 36.sp,
+    fontSize = 24.sp,
+    lineHeight = 44.sp,
     platformStyle = ZeroClipArabicPlatformStyle,
     lineHeightStyle = RelaxedArabicLineHeightStyle
 )
 
 val HadithHeaderTextStyle = TextStyle(
-    fontFamily = AmiriFontFamily,
+    fontFamily = KhalidArtBoldFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 19.sp,
+    fontSize = 18.sp,
     lineHeight = 30.sp,
     platformStyle = ZeroClipArabicPlatformStyle,
     lineHeightStyle = RelaxedArabicLineHeightStyle
 )
 
+/**
+ * نظام الخطوط الشامل لسائر التطبيق المعتمد على خط خالد آرت بولد (Khalid Art Bold).
+ */
 val RafiqTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = AmiriFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 48.sp,
+        fontSize = 30.sp,
+        lineHeight = 46.sp,
         platformStyle = ZeroClipArabicPlatformStyle,
         lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     headlineMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
+        fontSize = 25.sp,
         lineHeight = 38.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     headlineSmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
+        fontSize = 21.sp,
         lineHeight = 34.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     titleLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
+        fontSize = 19.sp,
         lineHeight = 31.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     titleMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 17.sp,
+        fontSize = 16.sp,
         lineHeight = 27.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     titleSmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
         lineHeight = 24.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     bodyLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         lineHeight = 26.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     bodyMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 24.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     bodySmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 20.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     labelLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
         lineHeight = 21.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     labelMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 19.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     ),
     labelSmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = KhalidArtBoldFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 17.sp,
-        platformStyle = ZeroClipArabicPlatformStyle
+        platformStyle = ZeroClipArabicPlatformStyle,
+        lineHeightStyle = RelaxedArabicLineHeightStyle
     )
 )

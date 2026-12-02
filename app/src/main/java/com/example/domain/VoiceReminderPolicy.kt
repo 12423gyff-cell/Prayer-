@@ -29,13 +29,15 @@ object VoiceReminderPolicy {
     const val PRAYER_PREP_WINDOW_MIN_BEFORE = 25
     const val PRAYER_PREP_WINDOW_MAX_BEFORE = 6
 
-    const val UNLOCK_MIN_COOLDOWN_MINUTES = 45
-    const val UNLOCK_MAX_COOLDOWN_MINUTES = 90
-    const val UNLOCK_SKIP_SNOOZE_MINUTES = 15
-    const val UNLOCK_PLAY_PROBABILITY_PERCENT = 55
-    const val MAX_DAILY_VOICE_REMINDERS = 14
+    const val SHORT_CONTINUOUS_SALAWAT_CLIP_ID = "salawat_short_continuous"
 
-    val SUPPORTED_INTERVAL_MINUTES = listOf(60, 120, 180)
+    const val UNLOCK_MIN_COOLDOWN_MINUTES = 5
+    const val UNLOCK_MAX_COOLDOWN_MINUTES = 15
+    const val UNLOCK_SKIP_SNOOZE_MINUTES = 5
+    const val UNLOCK_PLAY_PROBABILITY_PERCENT = 85
+    const val MAX_DAILY_VOICE_REMINDERS = 96
+
+    val SUPPORTED_INTERVAL_MINUTES = listOf(15, 30, 60, 120, 180)
 
     private const val MINUTE_MS = 60_000L
 
@@ -173,7 +175,7 @@ object VoiceReminderPolicy {
         quietStartHour: Int,
         quietEndHour: Int
     ): Long {
-        val safeIntervalMin = intervalMinutes.coerceIn(30, 360)
+        val safeIntervalMin = intervalMinutes.coerceIn(15, 360)
         var candidate = nowMillis + safeIntervalMin * MINUTE_MS
 
         for (attempt in 0 until 24) {

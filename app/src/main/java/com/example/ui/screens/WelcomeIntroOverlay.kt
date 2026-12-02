@@ -290,9 +290,9 @@ fun WelcomeIntroOverlay(
                 ) {
                     EngravedCalligraphyText(
                         text = if (activeDisplayName.isNotBlank()) "مرحباً يا" else "مرحباً بك",
-                        fontFamily = ArefRuqaaFontFamily,
-                        fontSize = 56.sp,
-                        lineHeight = 82.sp,
+                        fontFamily = com.example.ui.theme.UrduTypesettingFontFamily,
+                        fontSize = 62.sp,
+                        lineHeight = 92.sp,
                         slantDegrees = -6f,
                         useGoldenIvoryBrush = false,
                         solidColor = Color.White,
@@ -304,9 +304,9 @@ fun WelcomeIntroOverlay(
                     if (activeDisplayName.isNotBlank()) {
                         EngravedCalligraphyText(
                             text = activeDisplayName,
-                            fontFamily = ArefRuqaaFontFamily,
-                            fontSize = 48.sp,
-                            lineHeight = 72.sp,
+                            fontFamily = com.example.ui.theme.UrduTypesettingFontFamily,
+                            fontSize = 54.sp,
+                            lineHeight = 82.sp,
                             slantDegrees = -6f,
                             useGoldenIvoryBrush = false,
                             solidColor = Color.White,

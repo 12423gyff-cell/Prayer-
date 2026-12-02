@@ -315,6 +315,7 @@ fun RafiqApp(
                         MonthlyTimetableScreen(
                             settings = settings,
                             onSetHijriAdjustment = viewModel::setHijriAdjustment,
+                            onPreviewFastingClip = viewModel::previewFastingVoiceClip,
                             onNavigateBack = { navController.popBackStack() }
                         )
                     }

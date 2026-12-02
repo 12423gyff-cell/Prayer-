@@ -243,12 +243,12 @@ fun HomeScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "جدول الشهر والإمساكية",
+                                    text = "المؤقت الهجري والإمساكية",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "مواقيت الشهر والإمساك",
+                                    text = "صيام الإثنين والخميس والأيام البيض",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,

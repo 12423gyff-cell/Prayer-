@@ -4,6 +4,16 @@
   "title_ar": "التذكيرات الصوتية الإسلامية — الجودة الأصلية",
   "clips": [
     {
+      "id": "salawat_short_continuous",
+      "title_ar": "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
+      "category": "dhikr",
+      "time_context": "salawat",
+      "file_name": "salawat_short_continuous.mp3",
+      "path": "audio/voice_reminders/salawat_short_continuous.mp3",
+      "duration_ms": 5760,
+      "file_size_bytes": 230400
+    },
+    {
       "id": "dhikr_01",
       "title_ar": "يَا عَبْدَ اللهِ، صَلِّ عَلَى النَّبِيِّ ﷺ، يُكْفَ هَمُّكَ وَيُغْفَرْ ذَنْبُكَ",
       "category": "dhikr",
@@ -302,6 +312,46 @@
       "path": "audio/voice_reminders/dhikr_30.wav",
       "duration_ms": 6380,
       "file_size_bytes": 306284
+    },
+    {
+      "id": "dhikr_31",
+      "title_ar": "إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ ۚ صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا ﷺ",
+      "category": "dhikr",
+      "time_context": "salawat",
+      "file_name": "dhikr_31.mp3",
+      "path": "audio/voice_reminders/dhikr_31.mp3",
+      "duration_ms": 9192,
+      "file_size_bytes": 400718
+    },
+    {
+      "id": "fasting_white_days",
+      "title_ar": "تذكير بصيام الأيام البيض: قَالَ ﷺ «صِيَامُ ثَلَاثَةِ أَيَّامٍ مِنْ كُلِّ شَهْرٍ صِيَامُ الدَّهْرِ»",
+      "category": "prayer_prep",
+      "time_context": "evening",
+      "file_name": "fasting_white_days.wav",
+      "path": "audio/voice_reminders/fasting_white_days.wav",
+      "duration_ms": 9530,
+      "file_size_bytes": 457484
+    },
+    {
+      "id": "fasting_mon_thu_hadith",
+      "title_ar": "تذكير بصيام الإثنين والخميس: قَالَ ﷺ «تُعْرَضُ الْأَعْمَالُ يَوْمَ الِاثْنَيْنِ وَالْخَمِيسِ، فَأُحِبُّ أَنْ يُعْرَضَ عَمَلِي وَأَنَا صَائِمٌ»",
+      "category": "prayer_prep",
+      "time_context": "evening",
+      "file_name": "fasting_mon_thu_hadith.wav",
+      "path": "audio/voice_reminders/fasting_mon_thu_hadith.wav",
+      "duration_ms": 11450,
+      "file_size_bytes": 549644
+    },
+    {
+      "id": "fasting_mon_thu_reminder",
+      "title_ar": "لَا تَنْسَ صِيَامَ الِاثْنَيْنِ وَالْخَمِيسِ، فَفِيهِمَا تُعْرَضُ الْأَعْمَالُ عَلَى اللَّهِ",
+      "category": "prayer_prep",
+      "time_context": "evening",
+      "file_name": "fasting_mon_thu_reminder.wav",
+      "path": "audio/voice_reminders/fasting_mon_thu_reminder.wav",
+      "duration_ms": 6390,
+      "file_size_bytes": 306764
     }
   ]
 }

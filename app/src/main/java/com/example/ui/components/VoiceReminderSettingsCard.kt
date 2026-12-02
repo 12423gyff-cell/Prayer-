@@ -225,12 +225,12 @@ fun VoiceReminderSettingsCard(
                             )
                             Column {
                                 Text(
-                                    text = "التذكير العفوي عند فتح قفل الشاشة",
+                                    text = "التذكير الفوري عند فتح قفل الشاشة",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "يذكّرك بالصلاة على النبي ﷺ والأذكار أحياناً عند فتح الجوال (بفاصل ذكي 45–90 دقيقة وتخطي عشوائي لطيف)",
+                                    text = "يذكّرك بالصلاة على النبي ﷺ (التسجيل القصير المستمر) أو أحد الأذكار الكبيرة عند تشغيل الجوال خارج وقت الصلاة",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -252,18 +252,21 @@ fun VoiceReminderSettingsCard(
                     // Cadence / Interval Selection
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "وتيرة التذكير الدوري خلال اليوم",
+                            text = "وتيرة التذكير الدوري المستمر خلال اليوم",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         val intervals = listOf(
+                            15 to "كل ربع ساعة",
+                            30 to "كل نصف ساعة",
                             60 to "كل ساعة",
                             120 to "كل ساعتين",
                             180 to "كل 3 ساعات"
                         )
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             intervals.forEach { (minutes, label) ->
                                 val selected = uiState.intervalMinutes == minutes
@@ -272,7 +275,6 @@ fun VoiceReminderSettingsCard(
                                     onClick = { onSetIntervalMinutes(minutes) },
                                     label = { Text(label) },
                                     modifier = Modifier
-                                        .weight(1f)
                                         .testTag("voice_interval_$minutes"),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = ext.solidActionBg,

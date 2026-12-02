@@ -26,6 +26,21 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
         assertEquals("رفيق الصلاة والسنن", appName)
+
+        // Verify custom fonts (Urdu Typesetting & Khalid Art Bold) exist in resources and load as Typefaces
+        val urduReg = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.urdu_typesetting_regular)
+        val urduBold = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.urdu_typesetting_bold)
+        val khalidBold = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.khalid_art_bold)
+        org.junit.Assert.assertNotNull("Urdu Typesetting Regular must load from res/font", urduReg)
+        org.junit.Assert.assertNotNull("Urdu Typesetting Bold must load from res/font", urduBold)
+        org.junit.Assert.assertNotNull("Khalid Art Bold must load from res/font", khalidBold)
+
+        assertEquals(com.example.ui.theme.UrduTypesettingFontFamily, com.example.ui.theme.EngravedWelcomeTitleStyle.fontFamily)
+        assertEquals(com.example.ui.theme.UrduTypesettingFontFamily, com.example.ui.theme.EngravedWelcomeNameStyle.fontFamily)
+        assertEquals(com.example.ui.theme.UrduTypesettingFontFamily, com.example.ui.theme.EngravedHomeBannerGreetingStyle.fontFamily)
+        assertEquals(com.example.ui.theme.UrduTypesettingFontFamily, com.example.ui.theme.HadithArabicTextStyle.fontFamily)
+        assertEquals(com.example.ui.theme.KhalidArtBoldFontFamily, com.example.ui.theme.RafiqTypography.titleLarge.fontFamily)
+        assertEquals(com.example.ui.theme.KhalidArtBoldFontFamily, com.example.ui.theme.RafiqTypography.bodyLarge.fontFamily)
     }
 
     @Test

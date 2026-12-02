@@ -77,12 +77,17 @@ class VoiceReminderRepository(private val context: Context) {
             }
         }
 
-        // 1. Filter to allowed time contexts if provided
+        // 1. Filter out dedicated night-before fasting clips from normal daytime rotation
+        //    (they are explicitly selected by HijriFastingEngine on the night before fasting days)
+        val nonFastingVerified = verified.filter { it.id !in com.example.domain.HijriFastingEngine.FASTING_CLIP_IDS }
+            .ifEmpty { verified }
+
+        // 2. Filter to allowed time contexts if provided
         val allowedPool = if (allowedContexts.isNotEmpty()) {
-            val matching = verified.filter { it.timeContext in allowedContexts }
-            if (matching.isNotEmpty()) matching else verified
+            val matching = nonFastingVerified.filter { it.timeContext in allowedContexts }
+            if (matching.isNotEmpty()) matching else nonFastingVerified
         } else {
-            verified
+            nonFastingVerified
         }
 
         // 2. If approaching prayer (6-25m before Fard), prioritize PRAYER_PREP first

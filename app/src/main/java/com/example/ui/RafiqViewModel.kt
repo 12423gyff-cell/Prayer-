@@ -620,10 +620,11 @@ class RafiqViewModel(
         viewModelScope.launch {
             val status = PermissionStatusChecker.check(container.appContext)
             _permissionStatus.value = status
-            if (!status.hasCoarseLocation) {
+            if (!status.hasCoarseLocation && !status.hasFineLocation) {
                 _messages.tryEmit("لم يُمنح إذن الموقع؛ يرجى السماح بإذن الموقع لتحديد موقعك التفصيلي")
                 return@launch
             }
+            _messages.tryEmit("جارٍ تحديد موقعك الدقيق عبر GPS والشبكة...")
             val resolved = DetailedLocationResolver.resolveLiveLocation(container.appContext)
             if (resolved != null && LocationProfile.isValidCoordinates(resolved.latitude, resolved.longitude)) {
                 settingsRepo.setGpsCoordinates(
@@ -635,9 +636,14 @@ class RafiqViewModel(
                     detailedCountryNameAr = resolved.countryNameAr
                 )
                 rescheduleInternal()
-                _messages.tryEmit("تم تحديث الموقع التفصيلي عبر GPS: ${resolved.detailedAreaNameAr} — ${resolved.countryNameAr}")
+                _messages.tryEmit("تم تحديد موقعك الدقيق: ${resolved.detailedAreaNameAr} — ${resolved.countryNameAr}")
             } else {
-                _messages.tryEmit("تعذر قراءة إحداثيات GPS حالياً؛ تأكد من تفعيل خدمة الموقع في الهاتف")
+                val servicesEnabled = DetailedLocationResolver.isLocationServicesEnabled(container.appContext)
+                if (!servicesEnabled) {
+                    _messages.tryEmit("خدمة الموقع (GPS) مغلقة من شريط النظام في الهاتف؛ يرجى تشغيلها ثم المحاولة")
+                } else {
+                    _messages.tryEmit("تعذر التقاط إشارة الموقع؛ يرجى تفعيل دقة الموقع العالية في إعدادات الهاتف أو اختيار مدينتك من القائمة")
+                }
             }
         }
     }
@@ -903,6 +909,37 @@ class RafiqViewModel(
                 _messages.tryEmit("${clip.timeContext.labelAr}: ${clip.titleAr}")
             } else {
                 _messages.tryEmit("${clip.timeContext.labelAr}: ${clip.titleAr} (ظهر الشعار العلوي)")
+            }
+        }
+    }
+
+    fun previewFastingVoiceClip(clipId: String, bannerTitleAr: String = "تذكير بصيام النافلة") {
+        viewModelScope.launch {
+            val catalog = voiceReminderRepo.refresh()
+            val clip = catalog.verifiedClips.firstOrNull { it.id == clipId }
+                ?: catalog.verifiedClips.firstOrNull { it.id in com.example.domain.HijriFastingEngine.FASTING_CLIP_IDS }
+                ?: return@launch
+
+            val bannerTimeoutMs = (clip.durationMs.coerceIn(3_500L, 12_500L) + 3_500L)
+            container.notificationHelper.showVoiceReminderBanner(
+                clipTitle = clip.titleAr,
+                categoryLabel = bannerTitleAr,
+                timeoutMs = bannerTimeoutMs
+            )
+            val played = audioManager.playVoiceReminderClip(
+                track = clip.toAudioTrackEntry(),
+                bypassSilentCheck = true,
+                onFinished = {
+                    viewModelScope.launch {
+                        delay(1_500L)
+                        container.notificationHelper.cancelVoiceReminderBanner()
+                    }
+                }
+            )
+            if (played) {
+                _messages.tryEmit("$bannerTitleAr: ${clip.titleAr}")
+            } else {
+                _messages.tryEmit("$bannerTitleAr: ${clip.titleAr} (ظهر الشعار العلوي)")
             }
         }
     }

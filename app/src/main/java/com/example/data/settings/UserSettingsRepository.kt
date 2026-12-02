@@ -54,7 +54,7 @@ data class UserSettings(
     val databaseSourceLabel: String = "القاعدة المدمجة المهيكلة",
     val voiceRemindersEnabled: Boolean = true,
     val voiceReminderScreenUnlockEnabled: Boolean = true,
-    val voiceReminderIntervalMinutes: Int = 60,
+    val voiceReminderIntervalMinutes: Int = 15,
     val voiceReminderQuietHoursEnabled: Boolean = true,
     val voiceReminderQuietStartHour: Int = 23,
     val voiceReminderQuietEndHour: Int = 5,
@@ -163,7 +163,7 @@ class UserSettingsRepository(private val context: Context) {
             databaseSourceLabel = prefs[Keys.DB_SOURCE_LABEL] ?: "القاعدة المدمجة المهيكلة",
             voiceRemindersEnabled = prefs[Keys.VOICE_REMINDERS_ENABLED] ?: true,
             voiceReminderScreenUnlockEnabled = prefs[Keys.VOICE_REMINDER_SCREEN_UNLOCK_ENABLED] ?: true,
-            voiceReminderIntervalMinutes = (prefs[Keys.VOICE_REMINDER_INTERVAL_MINUTES] ?: 60).coerceIn(30, 360),
+            voiceReminderIntervalMinutes = (prefs[Keys.VOICE_REMINDER_INTERVAL_MINUTES] ?: 15).coerceIn(15, 360),
             voiceReminderQuietHoursEnabled = prefs[Keys.VOICE_REMINDER_QUIET_HOURS_ENABLED] ?: true,
             voiceReminderQuietStartHour = (prefs[Keys.VOICE_REMINDER_QUIET_START_HOUR] ?: 23).coerceIn(0, 23),
             voiceReminderQuietEndHour = (prefs[Keys.VOICE_REMINDER_QUIET_END_HOUR] ?: 5).coerceIn(0, 23),
@@ -175,11 +175,12 @@ class UserSettingsRepository(private val context: Context) {
     suspend fun getSettingsOnce(): UserSettings = settingsFlow.first()
 
     suspend fun ensureDefaultVoiceRemindersActivated() {
-        val migratedKey = booleanPreferencesKey("voice_reminders_v2_default_activated")
+        val migratedKey = booleanPreferencesKey("voice_reminders_v3_15min_default_activated")
         context.rafiqDataStore.edit { prefs ->
             if (prefs[migratedKey] != true) {
                 prefs[Keys.VOICE_REMINDERS_ENABLED] = true
                 prefs[Keys.VOICE_REMINDER_SCREEN_UNLOCK_ENABLED] = true
+                prefs[Keys.VOICE_REMINDER_INTERVAL_MINUTES] = 15
                 prefs[migratedKey] = true
             }
         }
@@ -348,7 +349,7 @@ class UserSettingsRepository(private val context: Context) {
 
     suspend fun setVoiceReminderIntervalMinutes(minutes: Int) {
         context.rafiqDataStore.edit {
-            it[Keys.VOICE_REMINDER_INTERVAL_MINUTES] = minutes.coerceIn(30, 360)
+            it[Keys.VOICE_REMINDER_INTERVAL_MINUTES] = minutes.coerceIn(15, 360)
         }
     }
 
