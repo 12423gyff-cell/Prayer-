@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -200,6 +202,7 @@ fun MyListScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MyListPrayerCard(
     item: MyListItemUi,
@@ -217,64 +220,59 @@ private fun MyListPrayerCard(
             .testTag("mylist_card_${rec.id}")
             .clickable(onClick = onOpenDetails)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            PrayerCategoryCircleBadge(
-                category = rec.category,
-                prayerId = rec.id,
-                size = 44.dp
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = rec.name,
-                        style = EngravedPrayerTitleStyle,
-                        color = MaterialTheme.colorScheme.onSurface
+                    PrayerCategoryCircleBadge(
+                        category = rec.category,
+                        prayerId = rec.id,
+                        size = 44.dp
                     )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    StatusPillBadge(text = rec.rulingLabel.ifBlank { rec.categoryLabel }, tone = rec.rulingStatus)
-                    if (rec.rakahs.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
-                            text = rec.rakahs,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = rec.name,
+                            style = EngravedPrayerTitleStyle,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!item.displayTimeText.isNullOrBlank()) {
+                                Text(
+                                    text = item.displayTimeText,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Text(
+                                text = item.ruleSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.isReminderEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
-                Text(
-                    text = item.ruleSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (state.isReminderEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!item.displayTimeText.isNullOrBlank()) {
-                    Text(
-                        text = item.displayTimeText,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
 
                 if (item.prayer.canScheduleReminder) {
                     IconButton(
@@ -340,6 +338,28 @@ private fun MyListPrayerCard(
                             }
                         )
                     }
+                }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 54.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StatusPillBadge(
+                    text = rec.rulingLabel.ifBlank { rec.categoryLabel },
+                    tone = rec.rulingStatus
+                )
+                if (rec.rakahs.isNotBlank()) {
+                    Text(
+                        text = rec.rakahs,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
                 }
             }
         }

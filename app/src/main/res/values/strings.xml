@@ -3,7 +3,8 @@
     <string name="app_name">رفيق الصلاة والسنن</string>
     <string name="nav_home">الرئيسية</string>
     <string name="nav_my_list">قائمتي</string>
-    <string name="nav_library">مكتبة الصلوات</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="library_screen_title">مكتبة الصلوات</string>
     <string name="nav_settings">الإعدادات</string>
     <string name="next_prayer_label">الصلاة القادمة</string>
     <string name="entry_time_label">وقت الدخول</string>

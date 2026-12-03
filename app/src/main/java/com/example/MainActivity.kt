@@ -40,4 +40,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         deepLinkPrayerId.value = intent.getStringExtra(NotificationHelper.EXTRA_PRAYER_ID)
     }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshPermissionStatus()
+        viewModel.ensureVoiceRemindersScheduled()
+    }
 }

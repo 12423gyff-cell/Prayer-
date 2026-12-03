@@ -900,7 +900,7 @@ class RafiqViewModel(
                 bypassSilentCheck = true,
                 onFinished = {
                     viewModelScope.launch {
-                        delay(1_500L)
+                        delay(4_000L)
                         container.notificationHelper.cancelVoiceReminderBanner()
                     }
                 }
@@ -1024,6 +1024,12 @@ class RafiqViewModel(
 
     fun refreshPermissionStatus() {
         _permissionStatus.value = PermissionStatusChecker.check(container.appContext)
+    }
+
+    fun ensureVoiceRemindersScheduled() {
+        viewModelScope.launch {
+            container.voiceReminderScheduler.ensureActiveSchedule()
+        }
     }
 
     private suspend fun rescheduleInternal() = scheduler.rescheduleAll().also {

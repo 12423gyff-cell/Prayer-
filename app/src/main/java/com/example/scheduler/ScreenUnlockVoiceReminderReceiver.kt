@@ -1,5 +1,6 @@
 package com.example.scheduler
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,17 +15,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.random.Random
 
 /**
- * Dynamic, non-blocking receiver for `Intent.ACTION_USER_PRESENT` (device screen unlock).
+ * Dynamic, non-blocking receiver for `Intent.ACTION_USER_PRESENT` (device screen unlock)
+ * and `Intent.ACTION_SCREEN_ON` (when phone wakes without a lockscreen PIN/pattern).
  *
- * Designed for zero UI lag and zero annoyance:
+ * Designed for zero UI lag and rock-solid reliability:
  * - Uses an atomic in-flight guard and 3-second hardware debounce so rapid unlocks never stack.
  * - Executes strictly on `Dispatchers.IO` after a smooth 1.2s launcher-settling delay.
- * - Evaluates Prayer-Time Quiet Guard (`-5m..+30m`), Night Quiet Hours, Silent/Vibrate mode,
- *   active calls, active video/music playback, and the 45-to-90-minute randomized cooldown
- *   with intentional random skipping so reminders feel spontaneous and welcoming.
+ * - Also checks & recovers overdue periodic voice alarms if Android/OEM Doze delayed them.
  */
 class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
 
@@ -33,7 +32,8 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
     private val lastBroadcastTimestampMs = AtomicLong(0L)
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_USER_PRESENT) return
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_USER_PRESENT && action != Intent.ACTION_SCREEN_ON) return
         val app = context.applicationContext as? RafiqApplication ?: return
         val container = app.container
 
@@ -49,7 +49,9 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
                 handleScreenUnlock(
                     context = context.applicationContext,
                     container = container,
-                    settleDelayMs = UNLOCK_SETTLE_DELAY_MS
+                    settleDelayMs = UNLOCK_SETTLE_DELAY_MS,
+                    requireUnlockedCheck = (action == Intent.ACTION_SCREEN_ON),
+                    screenInteractiveOverride = null
                 )
             } finally {
                 isProcessing.set(false)
@@ -64,18 +66,51 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
         nowMillis: Long = System.currentTimeMillis(),
         randomRoll0To99: Int = 0,
         settleDelayMs: Long = 0L,
-        screenInteractiveOverride: Boolean? = true
+        screenInteractiveOverride: Boolean? = true,
+        requireUnlockedCheck: Boolean = false
     ): Boolean {
         if (settleDelayMs > 0L) {
             delay(settleDelayMs)
         }
         val evalTime = if (settleDelayMs > 0L) System.currentTimeMillis() else nowMillis
+
+        if (requireUnlockedCheck) {
+            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            if (km?.isKeyguardLocked == true) {
+                // Still on lockscreen — ACTION_USER_PRESENT will fire when actually unlocked
+                return false
+            }
+        }
+
+        // Catch up periodic schedule if Doze/OEM delayed an alarm while sleeping
+        val nextScheduled = container.voiceReminderScheduler.nextTriggerMillis.value
+        val isPeriodicOverdue = nextScheduled in 1L..evalTime
+
+        if (isPeriodicOverdue) {
+            val periodicReady = container.voiceReminderScheduler.evaluatePlaybackReadiness(
+                nowMillis = evalTime,
+                isManualTest = false,
+                screenInteractiveOverride = screenInteractiveOverride ?: true
+            )
+            if (periodicReady.allowed) {
+                VoiceReminderPlaybackService.startVoiceReminder(
+                    context = context,
+                    isManualTest = false,
+                    isScreenUnlock = false
+                )
+                return true
+            }
+        }
+
         val readiness = container.voiceReminderScheduler.evaluateScreenUnlockReadiness(
             nowMillis = evalTime,
             randomRoll0To99 = randomRoll0To99,
-            screenInteractiveOverride = screenInteractiveOverride
+            screenInteractiveOverride = screenInteractiveOverride ?: true
         )
         if (!readiness.allowed) {
+            if (isPeriodicOverdue) {
+                container.voiceReminderScheduler.reschedule(evalTime)
+            }
             return false
         }
 
@@ -93,13 +128,16 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
 
         fun registerDynamically(context: Context): ScreenUnlockVoiceReminderReceiver {
             val receiver = ScreenUnlockVoiceReminderReceiver()
-            val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
             runCatching {
                 ContextCompat.registerReceiver(
                     context,
                     receiver,
                     filter,
-                    ContextCompat.RECEIVER_NOT_EXPORTED
+                    ContextCompat.RECEIVER_EXPORTED
                 )
             }
             return receiver

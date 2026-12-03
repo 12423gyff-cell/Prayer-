@@ -1,13 +1,16 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -118,6 +121,7 @@ import com.example.domain.AsrMadhhab
 import com.example.domain.CalculationMethod
 import com.example.domain.CityLocation
 import com.example.domain.DailyPrayerSchedule
+import com.example.domain.DetailedLocationResolver
 import com.example.domain.FardKey
 import com.example.domain.HighLatitudeRule
 import com.example.domain.IqamahDurations
@@ -237,6 +241,54 @@ fun SettingsScreen(
         onRefreshPermissions()
     }
 
+    val locationSettingsResolutionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        onRefreshPermissions()
+        if (result.resultCode == Activity.RESULT_OK ||
+            DetailedLocationResolver.isLocationServicesEnabled(context)
+        ) {
+            onDetectGpsLocation()
+        }
+    }
+
+    val locationSourceSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        onRefreshPermissions()
+        if (DetailedLocationResolver.isLocationServicesEnabled(context)) {
+            onDetectGpsLocation()
+        }
+    }
+
+    fun checkSystemLocationAndDetect() {
+        DetailedLocationResolver.checkDeviceLocationSettingsForGps(
+            context = context,
+            onReady = { onDetectGpsLocation() },
+            onResolvableFailure = { resolvable ->
+                runCatching {
+                    val req = IntentSenderRequest.Builder(resolvable.resolution).build()
+                    locationSettingsResolutionLauncher.launch(req)
+                }.onFailure {
+                    runCatching {
+                        locationSourceSettingsLauncher.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    }
+                }
+            },
+            onUnavailable = {
+                if (DetailedLocationResolver.isLocationServicesEnabled(context)) {
+                    onDetectGpsLocation()
+                } else {
+                    runCatching {
+                        locationSourceSettingsLauncher.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                    }.onFailure {
+                        onDetectGpsLocation()
+                    }
+                }
+            }
+        )
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -244,7 +296,20 @@ fun SettingsScreen(
         val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
-            onDetectGpsLocation()
+            checkSystemLocationAndDetect()
+        }
+    }
+
+    fun triggerGpsWithAutoEnable() {
+        if (permissionStatus.hasCoarseLocation || permissionStatus.hasFineLocation) {
+            checkSystemLocationAndDetect()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
         }
     }
 
@@ -453,25 +518,14 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedButton(
-                                    onClick = {
-                                        if (permissionStatus.hasCoarseLocation || permissionStatus.hasFineLocation) {
-                                            onDetectGpsLocation()
-                                        } else {
-                                            locationPermissionLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                                )
-                                            )
-                                        }
-                                    },
+                                    onClick = { triggerGpsWithAutoEnable() },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("settings_gps_button")
                                 ) {
                                     Icon(Icons.Filled.GpsFixed, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("تحديد GPS", color = MaterialTheme.colorScheme.primary)
+                                    Text("تحديد GPS", maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.primary)
                                 }
                                 OutlinedButton(
                                     onClick = { showCityDialog = true },
@@ -714,6 +768,73 @@ fun SettingsScreen(
                             onTestVoiceReminder = onTestVoiceReminderNow
                         )
                     }
+                    if (!permissionStatus.isIgnoringBatteryOptimizations ||
+                        !permissionStatus.canPostNotifications ||
+                        !permissionStatus.canScheduleExactAlarms
+                    ) {
+                        item(key = "voice_background_readiness_card") {
+                            SettingsGroupCard(
+                                title = "ضمان استمرار التذكير الصوتي وفتح الشاشة",
+                                icon = Icons.Filled.HealthAndSafety
+                            ) {
+                                Text(
+                                    text = "لضمان وصول إشعار وصوت الصلاة على النبي ﷺ عند فتح الشاشة وكل فترة دون أن يوقفهما النظام في الخلفية:",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (!permissionStatus.canPostNotifications) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                context.startActivity(PermissionStatusChecker.appNotificationSettingsIntent(context))
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("تفعيل إذن الإشعارات العلوية")
+                                    }
+                                }
+                                if (!permissionStatus.canScheduleExactAlarms) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            context.startActivity(PermissionStatusChecker.exactAlarmSettingsIntent(context))
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("السماح بالتنبيهات الدقيقة في الخلفية")
+                                    }
+                                }
+                                if (!permissionStatus.isIgnoringBatteryOptimizations) {
+                                    Button(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(PermissionStatusChecker.batteryOptimizationSettingsIntent())
+                                            }
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.rafiqColors.solidActionBg,
+                                            contentColor = MaterialTheme.rafiqColors.solidActionContent
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("استثناء التطبيق من توفير البطارية")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(PermissionStatusChecker.oemAutoStartIntent(context))
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("السماح بالتشغيل التلقائي في الخلفية")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SettingsSubPage.LOCATION -> {
@@ -723,10 +844,9 @@ fun SettingsScreen(
                             icon = Icons.Filled.LocationOn
                         ) {
                             SettingsActionRow(
-                                title = "الموقع الحالي (${settings.locationSource.labelAr})",
-                                subtitle = "${settings.cityName} — ${settings.countryName}\n" +
-                                    "الإحداثيات: (${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)})\n" +
-                                    "المنطقة الزمنية: ${settings.timeZoneId}",
+                                title = "${settings.cityName} — ${settings.countryName}",
+                                subtitle = "المصدر: ${settings.locationSource.labelAr}\n" +
+                                    "\u200E(${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)}) • ${settings.timeZoneId}",
                                 trailingText = "تغيير",
                                 testTag = "settings_city_button",
                                 icon = Icons.Filled.LocationOn,
@@ -740,18 +860,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = {
-                                        if (permissionStatus.hasCoarseLocation || permissionStatus.hasFineLocation) {
-                                            onDetectGpsLocation()
-                                        } else {
-                                            locationPermissionLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                                )
-                                            )
-                                        }
-                                    },
+                                    onClick = { triggerGpsWithAutoEnable() },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.rafiqColors.solidActionBg,
                                         contentColor = MaterialTheme.rafiqColors.solidActionContent
@@ -762,7 +871,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Filled.GpsFixed, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("تحديد الموقع GPS", maxLines = 1)
+                                    Text("تحديد GPS", maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = { showCityDialog = true },
@@ -770,7 +879,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(Icons.Filled.LocationCity, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("قائمة المدن", color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                    Text("قائمة المدن", color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                                 }
                             }
                             OutlinedButton(

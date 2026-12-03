@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -105,7 +107,7 @@ fun PrayerLibraryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     EngravedCalligraphyText(
-                        text = stringResource(R.string.nav_library),
+                        text = stringResource(R.string.library_screen_title),
                         style = EngravedSectionHeaderStyle,
                         useGoldenIvoryBrush = false,
                         primaryColor = MaterialTheme.colorScheme.onBackground
@@ -333,6 +335,7 @@ private fun LibrarySectionHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryPrayerCard(
     item: LibraryItemUi,
@@ -372,9 +375,10 @@ private fun LibraryPrayerCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     StatusPillBadge(
                         text = rec.rulingLabel.ifBlank { rec.categoryLabel },
@@ -389,6 +393,8 @@ private fun LibraryPrayerCard(
                                 text = recordTypeArabicLabel(rec.recordType),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }

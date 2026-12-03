@@ -105,8 +105,8 @@ class AndroidAudioPlaybackBackend(private val context: Context) : AudioPlaybackB
             }
         }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
 
-        // Never drop a scheduled prayer alarm if the OS temporarily delays or denies focus
-        return if (useAlarmStream) true else (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        // Never drop a scheduled prayer alarm or unlock Salawat if OS temporarily delays focus
+        return if (useAlarmStream) true else (result != AudioManager.AUDIOFOCUS_REQUEST_FAILED)
     }
 
     override fun abandonFocus() {

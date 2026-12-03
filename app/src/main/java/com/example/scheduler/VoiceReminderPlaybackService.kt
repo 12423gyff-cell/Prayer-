@@ -1,5 +1,6 @@
 package com.example.scheduler
 
+import android.app.ActivityManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -19,10 +20,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Lightweight Play-compliant ForegroundService (`mediaPlayback`) for playing short bundled
- * voice reminder clips seamlessly without opening any full-screen UI or showing stop buttons.
- * Displays a silent auto-dismissing top banner notification with the vocalized Arabic Dhikr text
- * while the Sheikh's voice plays, then automatically removes it when playback completes.
+ * Lightweight Play-compliant ForegroundService (`mediaPlayback`) + in-process WakeLock fallback
+ * for playing short bundled voice reminder clips seamlessly without opening any full-screen UI.
+ * Displays an auto-dismissing top heads-up banner notification with the vocalized Arabic Dhikr text
+ * while the Sheikh's voice plays, then detaches cleanly so the banner stays readable for its full timeout.
  */
 class VoiceReminderPlaybackService : Service() {
 
@@ -45,14 +46,17 @@ class VoiceReminderPlaybackService : Service() {
 
         val isManualTest = intent.getBooleanExtra(EXTRA_IS_MANUAL_TEST, false)
         val isScreenUnlock = intent.getBooleanExtra(EXTRA_IS_SCREEN_UNLOCK, false)
+        val preselectedTitle = intent.getStringExtra(EXTRA_CLIP_TITLE).orEmpty()
+        val preselectedCategory = intent.getStringExtra(EXTRA_CATEGORY_LABEL).orEmpty()
+        val preselectedDurationMs = intent.getLongExtra(EXTRA_CLIP_DURATION_MS, 6_000L)
 
-        // Immediately promote to foreground within Android's 5-second FGS window
-        val initialNotification = container.notificationHelper
+        val fgsNotification = container.notificationHelper
             .buildVoiceReminderTransientNotification(
-                clipTitle = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ",
-                categoryLabel = "ذكر وتذكير"
+                clipTitle = preselectedTitle.ifBlank { "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ" },
+                categoryLabel = preselectedCategory.ifBlank { "الصلاة على النبي ﷺ" },
+                timeoutMs = (preselectedDurationMs.coerceIn(4_000L, 12_000L) + 4_500L)
             )
-        try {
+        val startedForeground = runCatching {
             val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             } else {
@@ -61,11 +65,22 @@ class VoiceReminderPlaybackService : Service() {
             ServiceCompat.startForeground(
                 this,
                 NotificationHelper.VOICE_REMINDER_NOTIFICATION_ID,
-                initialNotification,
+                fgsNotification,
                 fgsType
             )
-        } catch (_: Exception) {
-            // Continue gracefully if FGS promotion is restricted
+            true
+        }.getOrDefault(false)
+
+        if (!startedForeground) {
+            // Android 12–16 background FGS restriction: cleanly stop service and execute in-process
+            stopSelf()
+            runInProcessFallback(
+                context = applicationContext,
+                container = container,
+                isManualTest = isManualTest,
+                isScreenUnlock = isScreenUnlock
+            )
+            return START_NOT_STICKY
         }
 
         acquireShortWakeLock()
@@ -77,7 +92,7 @@ class VoiceReminderPlaybackService : Service() {
                 isScreenUnlock = isScreenUnlock
             )
             if (!started) {
-                stopServiceCleanly()
+                stopServiceCleanly(removeNotification = true)
             }
         }
 
@@ -98,7 +113,7 @@ class VoiceReminderPlaybackService : Service() {
             onClipFinished = {
                 serviceScope.launch {
                     delay(1_200L)
-                    stopServiceCleanly()
+                    stopServiceCleanly(removeNotification = false)
                 }
             }
         )
@@ -122,13 +137,20 @@ class VoiceReminderPlaybackService : Service() {
         wakeLock = null
     }
 
-    private fun stopServiceCleanly() {
+    private fun stopServiceCleanly(removeNotification: Boolean) {
         releaseWakeLock()
         runCatching {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            val detachFlag = if (removeNotification) {
+                ServiceCompat.STOP_FOREGROUND_REMOVE
+            } else {
+                ServiceCompat.STOP_FOREGROUND_DETACH
+            }
+            ServiceCompat.stopForeground(this, detachFlag)
         }
-        runCatching {
-            (applicationContext as? RafiqApplication)?.container?.notificationHelper?.cancelVoiceReminderBanner()
+        if (removeNotification) {
+            runCatching {
+                (applicationContext as? RafiqApplication)?.container?.notificationHelper?.cancelVoiceReminderBanner()
+            }
         }
         stopSelf()
     }
@@ -143,12 +165,29 @@ class VoiceReminderPlaybackService : Service() {
         const val ACTION_PLAY_VOICE_REMINDER = "com.example.ACTION_PLAY_VOICE_REMINDER"
         const val EXTRA_IS_MANUAL_TEST = "extra_is_manual_test"
         const val EXTRA_IS_SCREEN_UNLOCK = "extra_is_screen_unlock"
+        const val EXTRA_CLIP_ID = "extra_clip_id"
+        const val EXTRA_CLIP_TITLE = "extra_clip_title"
+        const val EXTRA_CATEGORY_LABEL = "extra_category_label"
+        const val EXTRA_CLIP_DURATION_MS = "extra_clip_duration_ms"
 
         private val fallbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        private fun canStartMediaForegroundServiceSafely(
+            context: Context,
+            isManualTest: Boolean
+        ): Boolean {
+            if (isManualTest || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+            if (PermissionStatusChecker.check(context).isIgnoringBatteryOptimizations) return true
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            val myPid = android.os.Process.myPid()
+            return am.runningAppProcesses.orEmpty().any {
+                it.pid == myPid && it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            }
+        }
+
         /**
          * Shared, freeze-proof execution pipeline used by both the ForegroundService and
-         * the direct in-process fallback (if Android 14-16 restricts background FGS promotion).
+         * the direct in-process fallback (when Android 12–16 restricts background FGS promotion).
          */
         internal suspend fun runVoiceReminderPipeline(
             container: AppContainer,
@@ -179,8 +218,8 @@ class VoiceReminderPlaybackService : Service() {
                 nowMillis = nowMillis
             )
 
-            // Show the silent auto-dismissing top heads-up banner with the vocalized Dhikr text
-            val bannerTimeoutMs = (clip.durationMs.coerceIn(3_500L, 12_000L) + 3_500L)
+            // Show the auto-dismissing top heads-up banner with the vocalized Dhikr text
+            val bannerTimeoutMs = (clip.durationMs.coerceIn(4_500L, 12_000L) + 4_500L)
             container.notificationHelper.showVoiceReminderBanner(
                 clipTitle = clip.titleAr,
                 categoryLabel = clip.timeContext.labelAr,
@@ -195,8 +234,6 @@ class VoiceReminderPlaybackService : Service() {
                 }
             )
 
-            // Even if audio stream is temporarily muted/busy, keep the top Dhikr banner visible
-            // for its timeout so the user always sees the Salawat / Tasbih reminder message.
             if (!started) {
                 onClipFinished()
             }
@@ -207,36 +244,83 @@ class VoiceReminderPlaybackService : Service() {
             return true
         }
 
+        private fun runInProcessFallback(
+            context: Context,
+            container: AppContainer,
+            isManualTest: Boolean,
+            isScreenUnlock: Boolean
+        ) {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val wl = runCatching {
+                pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rafiq:voice_fallback_wl")?.apply {
+                    setReferenceCounted(false)
+                    acquire(22_000L)
+                }
+            }.getOrNull()
+
+            fallbackScope.launch {
+                val played = runVoiceReminderPipeline(
+                    container = container,
+                    isManualTest = isManualTest,
+                    isScreenUnlock = isScreenUnlock,
+                    onClipFinished = {
+                        runCatching {
+                            if (wl?.isHeld == true) wl.release()
+                        }
+                    }
+                )
+                if (!played) {
+                    runCatching {
+                        if (wl?.isHeld == true) wl.release()
+                    }
+                }
+            }
+        }
+
         fun startVoiceReminder(
             context: Context,
             isManualTest: Boolean = false,
             isScreenUnlock: Boolean = false
         ) {
-            val intent = Intent(context, VoiceReminderPlaybackService::class.java).apply {
-                action = ACTION_PLAY_VOICE_REMINDER
-                putExtra(EXTRA_IS_MANUAL_TEST, isManualTest)
-                putExtra(EXTRA_IS_SCREEN_UNLOCK, isScreenUnlock)
-            }
-            val fgsStarted = runCatching {
-                ContextCompat.startForegroundService(context, intent)
-                true
-            }.getOrDefault(false)
+            val app = context.applicationContext as? RafiqApplication
+            val container = app?.container
 
-            if (!fgsStarted) {
-                // Resilient non-blocking in-process fallback so screen-unlock Dhikr never fails or crashes
-                val app = context.applicationContext as? RafiqApplication ?: return
-                val container = app.container
-                fallbackScope.launch {
-                    runVoiceReminderPipeline(
+            if (container != null && !canStartMediaForegroundServiceSafely(context, isManualTest)) {
+                runInProcessFallback(
+                    context = context.applicationContext,
+                    container = container,
+                    isManualTest = isManualTest,
+                    isScreenUnlock = isScreenUnlock
+                )
+                return
+            }
+
+            fallbackScope.launch {
+                val preClip = container?.voiceReminderScheduler?.selectContextualClipForMoment(
+                    isScreenUnlock = isScreenUnlock
+                )
+                val intent = Intent(context, VoiceReminderPlaybackService::class.java).apply {
+                    action = ACTION_PLAY_VOICE_REMINDER
+                    putExtra(EXTRA_IS_MANUAL_TEST, isManualTest)
+                    putExtra(EXTRA_IS_SCREEN_UNLOCK, isScreenUnlock)
+                    if (preClip != null) {
+                        putExtra(EXTRA_CLIP_ID, preClip.id)
+                        putExtra(EXTRA_CLIP_TITLE, preClip.titleAr)
+                        putExtra(EXTRA_CATEGORY_LABEL, preClip.timeContext.labelAr)
+                        putExtra(EXTRA_CLIP_DURATION_MS, preClip.durationMs)
+                    }
+                }
+                val fgsStarted = runCatching {
+                    ContextCompat.startForegroundService(context, intent)
+                    true
+                }.getOrDefault(false)
+
+                if (!fgsStarted && container != null) {
+                    runInProcessFallback(
+                        context = context.applicationContext,
                         container = container,
                         isManualTest = isManualTest,
-                        isScreenUnlock = isScreenUnlock,
-                        onClipFinished = {
-                            fallbackScope.launch {
-                                delay(1_500L)
-                                container.notificationHelper.cancelVoiceReminderBanner()
-                            }
-                        }
+                        isScreenUnlock = isScreenUnlock
                     )
                 }
             }

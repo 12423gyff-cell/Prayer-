@@ -411,6 +411,18 @@ class VoiceReminderScheduler(
         _nextTriggerMillis.value = 0L
     }
 
+    suspend fun ensureActiveSchedule(nowMillis: Long = System.currentTimeMillis()): Long {
+        val settings = settingsRepository.getSettingsOnce()
+        if (!settings.voiceRemindersEnabled) return 0L
+        val scheduled = _nextTriggerMillis.value
+        val existingPi = buildAlarmPendingIntentOrNull()
+        return if (scheduled <= nowMillis || existingPi == null) {
+            reschedule(nowMillis)
+        } else {
+            scheduled
+        }
+    }
+
     fun isScreenInteractiveAndUnlocked(): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager

@@ -13,7 +13,10 @@ import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
 import androidx.core.os.CancellationSignal
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +67,40 @@ object DetailedLocationResolver {
                 lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
                     lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
             }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Checks whether device Location / High-Accuracy GPS settings are enabled and, if turned off,
+     * supplies a [ResolvableApiException] so the caller can pop up Android's native
+     * "Turn on device location?" dialog directly inside the app.
+     */
+    fun checkDeviceLocationSettingsForGps(
+        context: Context,
+        onReady: () -> Unit,
+        onResolvableFailure: (ResolvableApiException) -> Unit,
+        onUnavailable: () -> Unit
+    ) {
+        runCatching {
+            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5_000L)
+                .setMinUpdateIntervalMillis(2_000L)
+                .build()
+            val settingsReq = LocationSettingsRequest.Builder()
+                .addLocationRequest(req)
+                .setAlwaysShow(true)
+                .build()
+            LocationServices.getSettingsClient(context)
+                .checkLocationSettings(settingsReq)
+                .addOnSuccessListener { onReady() }
+                .addOnFailureListener { exc ->
+                    if (exc is ResolvableApiException) {
+                        onResolvableFailure(exc)
+                    } else {
+                        onUnavailable()
+                    }
+                }
+        }.onFailure {
+            onUnavailable()
         }
     }
 

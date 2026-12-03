@@ -24,8 +24,9 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_IQAMAH_ID = "rafiq_iqamah_alerts"
         const val CHANNEL_SUNRISE_ISHRAQ_ID = "rafiq_sunrise_ishraq"
         const val CHANNEL_SUNNAH_ID = "rafiq_sunnah_reminders"
-        const val CHANNEL_VOICE_REMINDER_ID = "rafiq_voice_reminder_banner"
+        const val CHANNEL_VOICE_REMINDER_ID = "rafiq_voice_reminder_heads_up_v2"
         const val VOICE_REMINDER_NOTIFICATION_ID = 88_420
+        const val VOICE_REMINDER_FGS_NOTIFICATION_ID = 88_421
         const val EXTRA_PRAYER_ID = "extra_prayer_id"
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
         const val EXTRA_IS_FARD = "extra_is_fard"
@@ -110,8 +111,9 @@ class NotificationHelper(private val context: Context) {
             "شعار الأذكار والتذكير الصوتي",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "شعار علوي صامت يظهر نص الذكر أعلى الشاشة أثناء تلاوته ويختفي تلقائياً"
+            description = "شعار علوي لطيف يظهر نص الذكر أعلى الشاشة أثناء تلاوته ويختفي تلقائياً"
             enableVibration(false)
+            enableLights(true)
             setSound(null, null)
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -240,7 +242,8 @@ class NotificationHelper(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setSilent(true)
+            .setDefaults(0)
+            .setOnlyAlertOnce(false)
             .setOngoing(false)
             .setAutoCancel(true)
             .setTimeoutAfter(timeoutMs.coerceIn(5_000L, 18_000L))
