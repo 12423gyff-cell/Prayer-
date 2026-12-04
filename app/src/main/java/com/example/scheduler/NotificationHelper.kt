@@ -8,15 +8,39 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
+import android.text.TextUtils
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.alert.PrayerAlertActivity
+import kotlin.math.ceil
 
 class NotificationHelper(private val context: Context) {
+
+    @Volatile
+    private var cachedAppTypeface: Typeface? = null
+
+    @Volatile
+    private var cachedEmblemBitmap: Bitmap? = null
 
     companion object {
         const val CHANNEL_FARD_ID = "rafiq_fard_alerts"
@@ -35,6 +59,8 @@ class NotificationHelper(private val context: Context) {
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
         const val EXTRA_DATE_KEY = "extra_date_key"
         const val EXTRA_IS_TEST_ALARM = "extra_is_test_alarm"
+
+        private const val NOTIF_TEXT_CANVAS_WIDTH_PX = 580
     }
 
     fun notificationIdFor(prayerId: String, isTestAlarm: Boolean = false): Int {
@@ -108,14 +134,14 @@ class NotificationHelper(private val context: Context) {
 
         val voiceReminderChannel = NotificationChannel(
             CHANNEL_VOICE_REMINDER_ID,
-            "شعار الأذكار والتذكير الصوتي",
+            "إشعارات الأذكار والتذكير الصوتي",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "شعار علوي لطيف يظهر نص الذكر أعلى الشاشة أثناء تلاوته ويختفي تلقائياً"
+            description = "إشعار أنيق يعرض عنوان التذكير والنص المكتوب للذكر الصوتي ويبقى في لوحة الإشعارات حتى يُفتح أو يُزال"
             enableVibration(false)
             enableLights(true)
             setSound(null, null)
-            setShowBadge(false)
+            setShowBadge(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
@@ -183,14 +209,15 @@ class NotificationHelper(private val context: Context) {
 
         val baseHeadline = if (isFard) "حان الآن وقت $prayerName" else "تذكير بـ $prayerName"
         val headline = if (isTestAlarm) "اختبار: $baseHeadline" else baseHeadline
+        val bodyText = if (formattedTime.isNotBlank()) "$formattedTime • $subtitle" else subtitle
         val channelId = if (isFard) CHANNEL_FARD_ID else CHANNEL_SUNNAH_ID
+        val emblem = loadRoundedEmblemBitmap(96)
 
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_rafiq)
+            .setColor(0xFF0B5544.toInt())
             .setContentTitle(headline)
-            .setContentText(
-                if (formattedTime.isNotBlank()) "$formattedTime • $subtitle" else subtitle
-            )
+            .setContentText(bodyText)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(if (isFard) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -199,6 +226,31 @@ class NotificationHelper(private val context: Context) {
             .setDeleteIntent(dismissPendingIntent)
             .addAction(0, context.getString(R.string.open_prayer_details), detailPendingIntent)
             .addAction(0, context.getString(R.string.close_alert), dismissPendingIntent)
+
+        if (emblem != null) {
+            builder.setLargeIcon(emblem)
+        }
+
+        val customCollapsed = buildLightReminderRemoteViews(
+            title = headline,
+            body = bodyText,
+            emblem = emblem,
+            expanded = false
+        )
+        val customExpanded = buildLightReminderRemoteViews(
+            title = headline,
+            body = bodyText,
+            emblem = emblem,
+            expanded = true
+        )
+        if (customCollapsed != null && customExpanded != null) {
+            builder
+                .setCustomContentView(customCollapsed)
+                .setCustomBigContentView(customExpanded)
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+        }
 
         // When our own AudioManager is playing verified audio, keep notification silent to avoid overlap
         if (customAudioPlaying) {
@@ -214,14 +266,14 @@ class NotificationHelper(private val context: Context) {
     }
 
     /**
-     * Silent, button-free, auto-dismissing top banner notification (`IMPORTANCE_HIGH` with null sound)
-     * that gracefully displays the vocalized Arabic Dhikr text at the top of the screen while the
-     * Sheikh's voice plays, then disappears automatically.
+     * Clean, light-themed notification card rendered with the app's official Khalid Art Bold
+     * typeface displaying both the reminder category and full vocalized Arabic Dhikr text.
+     * When [timeoutMs] <= 0L, remains in the notification shade until tapped or dismissed.
      */
     fun buildVoiceReminderTransientNotification(
         clipTitle: String,
         categoryLabel: String = "ذكر وتذكير",
-        timeoutMs: Long = 10_000L
+        timeoutMs: Long = 0L
     ): Notification {
         ensureChannels()
         val displayTitle = categoryLabel.ifBlank { "ذكر وتذكير" }
@@ -235,27 +287,59 @@ class NotificationHelper(private val context: Context) {
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(context, CHANNEL_VOICE_REMINDER_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+
+        val emblem = loadRoundedEmblemBitmap(96)
+        val builder = NotificationCompat.Builder(context, CHANNEL_VOICE_REMINDER_ID)
+            .setSmallIcon(R.drawable.ic_stat_rafiq)
+            .setColor(0xFF0B5544.toInt())
             .setContentTitle(displayTitle)
             .setContentText(displayBody)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setDefaults(0)
             .setOnlyAlertOnce(false)
             .setOngoing(false)
             .setAutoCancel(true)
-            .setTimeoutAfter(timeoutMs.coerceIn(5_000L, 18_000L))
             .setContentIntent(contentPendingIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build()
+
+        if (emblem != null) {
+            builder.setLargeIcon(emblem)
+        }
+
+        if (timeoutMs > 0L) {
+            builder.setTimeoutAfter(timeoutMs.coerceIn(5_000L, 18_000L))
+        }
+
+        val customCollapsed = buildLightReminderRemoteViews(
+            title = displayTitle,
+            body = displayBody,
+            emblem = emblem,
+            expanded = false
+        )
+        val customExpanded = buildLightReminderRemoteViews(
+            title = displayTitle,
+            body = displayBody,
+            emblem = emblem,
+            expanded = true
+        )
+
+        if (customCollapsed != null && customExpanded != null) {
+            builder
+                .setCustomContentView(customCollapsed)
+                .setCustomBigContentView(customExpanded)
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(displayBody))
+        }
+
+        return builder.build()
     }
 
     fun showVoiceReminderBanner(
         clipTitle: String,
         categoryLabel: String = "ذكر وتذكير",
-        timeoutMs: Long = 10_000L
+        timeoutMs: Long = 0L
     ) {
         val notification = buildVoiceReminderTransientNotification(
             clipTitle = clipTitle,
@@ -267,6 +351,151 @@ class NotificationHelper(private val context: Context) {
 
     fun cancelVoiceReminderBanner() {
         cancelNotification(VOICE_REMINDER_NOTIFICATION_ID)
+    }
+
+    private fun buildLightReminderRemoteViews(
+        title: String,
+        body: String,
+        emblem: Bitmap?,
+        expanded: Boolean
+    ): RemoteViews? {
+        return runCatching {
+            val layoutId = if (expanded) {
+                R.layout.notification_rafiq_reminder_expanded
+            } else {
+                R.layout.notification_rafiq_reminder_collapsed
+            }
+            val textBitmap = renderNotificationTextBitmap(
+                title = title,
+                body = body,
+                expanded = expanded
+            ) ?: return null
+
+            RemoteViews(context.packageName, layoutId).apply {
+                if (emblem != null) {
+                    setImageViewBitmap(R.id.notif_emblem, emblem)
+                } else {
+                    setImageViewResource(R.id.notif_emblem, R.mipmap.ic_launcher_round)
+                }
+                setImageViewBitmap(R.id.notif_text_bitmap, textBitmap)
+            }
+        }.getOrNull()
+    }
+
+    private fun renderNotificationTextBitmap(
+        title: String,
+        body: String,
+        expanded: Boolean
+    ): Bitmap? {
+        val widthPx = NOTIF_TEXT_CANVAS_WIDTH_PX
+        val typeface = loadAppTypeface()
+
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            this.typeface = typeface
+            textSize = if (expanded) 31f else 28f
+            color = Color.parseColor("#0B5544")
+        }
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            this.typeface = typeface
+            textSize = if (expanded) 35f else 32f
+            color = Color.parseColor("#132822")
+        }
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#DFC88E")
+            strokeWidth = 2f
+        }
+
+        val styledTitle = "✦  $title"
+        val titleLayout = StaticLayout.Builder
+            .obtain(styledTitle, 0, styledTitle.length, titlePaint, widthPx)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setMaxLines(1)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(true)
+            .build()
+
+        val bodyLayout = StaticLayout.Builder
+            .obtain(body, 0, body.length, bodyPaint, widthPx)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setLineSpacing(0f, if (expanded) 1.28f else 1.20f)
+            .setMaxLines(if (expanded) 7 else 2)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(true)
+            .build()
+
+        val topPad = 4f
+        val gapAfterTitle = if (expanded) 8f else 4f
+        val dividerGap = if (expanded) 10f else 5f
+        val bottomPad = 6f
+        val totalHeight = ceil(
+            topPad + titleLayout.height + gapAfterTitle + dividerGap + bodyLayout.height + bottomPad
+        ).toInt().coerceAtLeast(32)
+
+        val bitmap = Bitmap.createBitmap(widthPx, totalHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        canvas.save()
+        canvas.translate(0f, topPad)
+        titleLayout.draw(canvas)
+        canvas.restore()
+
+        val dividerY = topPad + titleLayout.height + (gapAfterTitle * 0.6f)
+        canvas.drawLine(widthPx * 0.32f, dividerY, widthPx.toFloat(), dividerY, dividerPaint)
+
+        canvas.save()
+        canvas.translate(0f, topPad + titleLayout.height + gapAfterTitle + dividerGap)
+        bodyLayout.draw(canvas)
+        canvas.restore()
+
+        return bitmap
+    }
+
+    private fun loadAppTypeface(): Typeface {
+        cachedAppTypeface?.let { return it }
+        val loaded = runCatching {
+            ResourcesCompat.getFont(context, R.font.khalid_art_bold)
+        }.getOrNull() ?: Typeface.DEFAULT_BOLD
+        cachedAppTypeface = loaded
+        return loaded
+    }
+
+    private fun loadRoundedEmblemBitmap(sizePx: Int): Bitmap? {
+        cachedEmblemBitmap?.let { if (!it.isRecycled && it.width == sizePx) return it }
+        return runCatching {
+            val raw = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+                ?: return null
+            val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+            val radius = sizePx * 0.28f
+
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(raw, Rect(0, 0, raw.width, raw.height), rect, paint)
+            paint.xfermode = null
+
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+                color = Color.parseColor("#D4B056")
+            }
+            val inset = 1.5f
+            canvas.drawRoundRect(
+                RectF(inset, inset, sizePx - inset, sizePx - inset),
+                radius,
+                radius,
+                borderPaint
+            )
+
+            if (raw != out) {
+                raw.recycle()
+            }
+            cachedEmblemBitmap = out
+            out
+        }.getOrNull()
     }
 
     fun showBuiltNotification(notificationId: Int, notification: Notification) {

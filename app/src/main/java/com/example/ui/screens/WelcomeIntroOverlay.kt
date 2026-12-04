@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -165,6 +166,8 @@ fun WelcomeIntroOverlay(
             .testTag("welcome_intro_overlay"),
         contentAlignment = Alignment.Center
     ) {
+        val highResFinalBackdrop = painterResource(R.drawable.img_intro_final_frame)
+
         // Layer 1: Fullscreen Edge-to-Edge Video Player (TextureView with CENTER_CROP).
         // Remains mounted until frozenLastFrame is captured so there is zero black flash.
         if (frozenLastFrame == null) {
@@ -189,6 +192,23 @@ fun WelcomeIntroOverlay(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Layer 2b: High-resolution lossless artwork fading in smoothly immediately after the video finishes
+        AnimatedVisibility(
+            visible = videoFinished,
+            enter = fadeIn(animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Image(
+                painter = highResFinalBackdrop,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("welcome_high_res_backdrop")
             )
         }
 

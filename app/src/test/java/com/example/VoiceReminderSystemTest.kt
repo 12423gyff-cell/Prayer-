@@ -467,21 +467,27 @@ class VoiceReminderSystemTest {
     }
 
     @Test
-    fun `top banner notification displays vocalized arabic dhikr text silently and auto timeouts`() {
+    fun `top banner notification displays vocalized arabic dhikr text in app font and stays until cleared`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notifHelper = NotificationHelper(context)
         val dhikrText = "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ"
-        val notification = notifHelper.buildVoiceReminderTransientNotification(
+        val persistentNotif = notifHelper.buildVoiceReminderTransientNotification(
+            clipTitle = dhikrText,
+            categoryLabel = "الصلاة على النبي ﷺ"
+        )
+        assertEquals(NotificationHelper.CHANNEL_VOICE_REMINDER_ID, persistentNotif.channelId)
+        assertEquals(0L, persistentNotif.timeoutAfter)
+        assertNotNull("Collapsed custom RemoteViews must be attached", persistentNotif.contentView)
+        assertNotNull("Expanded custom RemoteViews must be attached", persistentNotif.bigContentView)
+        assertEquals("الصلاة على النبي ﷺ", persistentNotif.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(dhikrText, persistentNotif.extras.getString(Notification.EXTRA_TEXT))
+
+        val timedNotif = notifHelper.buildVoiceReminderTransientNotification(
             clipTitle = dhikrText,
             categoryLabel = "الصلاة على النبي ﷺ",
             timeoutMs = 9_500L
         )
-        assertEquals(NotificationHelper.CHANNEL_VOICE_REMINDER_ID, notification.channelId)
-        assertEquals(9_500L, notification.timeoutAfter)
-        val title = notification.extras.getString(Notification.EXTRA_TITLE)
-        val text = notification.extras.getString(Notification.EXTRA_TEXT)
-        assertEquals("الصلاة على النبي ﷺ", title)
-        assertEquals(dhikrText, text)
+        assertEquals(9_500L, timedNotif.timeoutAfter)
     }
 
     @Test

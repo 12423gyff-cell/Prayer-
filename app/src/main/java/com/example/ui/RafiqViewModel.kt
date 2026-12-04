@@ -895,26 +895,25 @@ class RafiqViewModel(
             ) ?: voiceReminderRepo.pickNextClip(settings.lastPlayedVoiceClipId) ?: return@launch
 
             voiceReminderScheduler.recordReminderPlayed(clip.id, now)
-            val bannerTimeoutMs = (clip.durationMs.coerceIn(3_500L, 12_000L) + 3_500L)
+            val categoryTitle = if (clip.id in com.example.domain.HijriFastingEngine.FASTING_CLIP_IDS) {
+                "تذكير بصيام النافلة"
+            } else {
+                clip.timeContext.labelAr
+            }
             container.notificationHelper.showVoiceReminderBanner(
                 clipTitle = clip.titleAr,
-                categoryLabel = clip.timeContext.labelAr,
-                timeoutMs = bannerTimeoutMs
+                categoryLabel = categoryTitle,
+                timeoutMs = 0L
             )
             val played = audioManager.playVoiceReminderClip(
                 track = clip.toAudioTrackEntry(),
                 bypassSilentCheck = true,
-                onFinished = {
-                    viewModelScope.launch {
-                        delay(4_000L)
-                        container.notificationHelper.cancelVoiceReminderBanner()
-                    }
-                }
+                onFinished = {}
             )
             if (played) {
-                _messages.tryEmit("${clip.timeContext.labelAr}: ${clip.titleAr}")
+                _messages.tryEmit("$categoryTitle: ${clip.titleAr}")
             } else {
-                _messages.tryEmit("${clip.timeContext.labelAr}: ${clip.titleAr} (ظهر الشعار العلوي)")
+                _messages.tryEmit("$categoryTitle: ${clip.titleAr} (ظهر الإشعار في قائمة الإشعارات)")
             }
         }
     }
@@ -926,21 +925,15 @@ class RafiqViewModel(
                 ?: catalog.verifiedClips.firstOrNull { it.id in com.example.domain.HijriFastingEngine.FASTING_CLIP_IDS }
                 ?: return@launch
 
-            val bannerTimeoutMs = (clip.durationMs.coerceIn(3_500L, 12_500L) + 3_500L)
             container.notificationHelper.showVoiceReminderBanner(
                 clipTitle = clip.titleAr,
                 categoryLabel = bannerTitleAr,
-                timeoutMs = bannerTimeoutMs
+                timeoutMs = 0L
             )
             val played = audioManager.playVoiceReminderClip(
                 track = clip.toAudioTrackEntry(),
                 bypassSilentCheck = true,
-                onFinished = {
-                    viewModelScope.launch {
-                        delay(1_500L)
-                        container.notificationHelper.cancelVoiceReminderBanner()
-                    }
-                }
+                onFinished = {}
             )
             if (played) {
                 _messages.tryEmit("$bannerTitleAr: ${clip.titleAr}")

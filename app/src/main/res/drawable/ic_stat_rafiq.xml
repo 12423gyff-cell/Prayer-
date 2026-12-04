@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Clean monochrome mosque dome & crescent silhouette for the Android status bar -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2.1L12,2.1C8.35,4.9 6,8.05 6,11.6L6,19.4C7.9,18.45 9.9,17.95 12,17.95C14.1,17.95 16.1,18.45 18,19.4L18,11.6C18,8.05 15.65,4.9 12,2.1ZM16.2,16.8C14.9,16.3 13.45,16.05 12,16.05C10.55,16.05 9.1,16.3 7.8,16.8L7.8,11.75C7.8,9.05 9.45,6.45 12,4.35C14.55,6.45 16.2,9.05 16.2,11.75L16.2,16.8Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,9.8C10.1,11.45 9.0,12.85 9.0,14.65C9.0,15.55 9.4,16.35 10.0,16.85L14.0,16.85C14.6,16.35 15.0,15.55 15.0,14.65C15.0,12.85 13.9,11.45 12,9.8Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12.2,6.0C11.15,6.0 10.3,6.85 10.3,7.9C10.3,8.95 11.15,9.8 12.2,9.8C12.75,9.8 13.25,9.55 13.55,9.15C12.85,9.25 12.15,8.75 12.05,8.0C11.95,7.25 12.45,6.55 13.2,6.45C12.9,6.15 12.55,6.0 12.2,6.0Z" />
+</vector>

@@ -48,13 +48,12 @@ class VoiceReminderPlaybackService : Service() {
         val isScreenUnlock = intent.getBooleanExtra(EXTRA_IS_SCREEN_UNLOCK, false)
         val preselectedTitle = intent.getStringExtra(EXTRA_CLIP_TITLE).orEmpty()
         val preselectedCategory = intent.getStringExtra(EXTRA_CATEGORY_LABEL).orEmpty()
-        val preselectedDurationMs = intent.getLongExtra(EXTRA_CLIP_DURATION_MS, 6_000L)
 
         val fgsNotification = container.notificationHelper
             .buildVoiceReminderTransientNotification(
                 clipTitle = preselectedTitle.ifBlank { "اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ ﷺ" },
                 categoryLabel = preselectedCategory.ifBlank { "الصلاة على النبي ﷺ" },
-                timeoutMs = (preselectedDurationMs.coerceIn(4_000L, 12_000L) + 4_500L)
+                timeoutMs = 0L
             )
         val startedForeground = runCatching {
             val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -218,12 +217,16 @@ class VoiceReminderPlaybackService : Service() {
                 nowMillis = nowMillis
             )
 
-            // Show the auto-dismissing top heads-up banner with the vocalized Dhikr text
-            val bannerTimeoutMs = (clip.durationMs.coerceIn(4_500L, 12_000L) + 4_500L)
+            // Show persistent light-themed notification with the vocalized Dhikr text until tapped/cleared
+            val categoryTitle = if (clip.id in com.example.domain.HijriFastingEngine.FASTING_CLIP_IDS) {
+                "تذكير بصيام النافلة"
+            } else {
+                clip.timeContext.labelAr
+            }
             container.notificationHelper.showVoiceReminderBanner(
                 clipTitle = clip.titleAr,
-                categoryLabel = clip.timeContext.labelAr,
-                timeoutMs = bannerTimeoutMs
+                categoryLabel = categoryTitle,
+                timeoutMs = 0L
             )
 
             val started = container.audioManager.playVoiceReminderClip(
