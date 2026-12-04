@@ -615,9 +615,12 @@ class RafiqViewModel(
         }
     }
 
+    private var detectLocationJob: kotlinx.coroutines.Job? = null
+
     @SuppressLint("MissingPermission")
-    fun detectLocationFromDevice() {
-        viewModelScope.launch {
+    fun detectLocationFromDevice(afterSettingsResolution: Boolean = false) {
+        detectLocationJob?.cancel()
+        detectLocationJob = viewModelScope.launch {
             val status = PermissionStatusChecker.check(container.appContext)
             _permissionStatus.value = status
             if (!status.hasCoarseLocation && !status.hasFineLocation) {
@@ -625,7 +628,10 @@ class RafiqViewModel(
                 return@launch
             }
             _messages.tryEmit("جارٍ تحديد موقعك الدقيق عبر GPS والشبكة...")
-            val resolved = DetailedLocationResolver.resolveLiveLocation(container.appContext)
+            val resolved = DetailedLocationResolver.resolveLiveLocation(
+                context = container.appContext,
+                afterSettingsResolution = afterSettingsResolution
+            )
             if (resolved != null && LocationProfile.isValidCoordinates(resolved.latitude, resolved.longitude)) {
                 settingsRepo.setGpsCoordinates(
                     latitude = resolved.latitude,
@@ -640,9 +646,9 @@ class RafiqViewModel(
             } else {
                 val servicesEnabled = DetailedLocationResolver.isLocationServicesEnabled(container.appContext)
                 if (!servicesEnabled) {
-                    _messages.tryEmit("خدمة الموقع (GPS) مغلقة من شريط النظام في الهاتف؛ يرجى تشغيلها ثم المحاولة")
+                    _messages.tryEmit("خدمة الموقع (GPS) مغلقة في الهاتف؛ يرجى تشغيلها ثم المحاولة")
                 } else {
-                    _messages.tryEmit("تعذر التقاط إشارة الموقع؛ يرجى تفعيل دقة الموقع العالية في إعدادات الهاتف أو اختيار مدينتك من القائمة")
+                    _messages.tryEmit("تعذر التقاط إشارة الموقع داخل المكان الحالي؛ يرجى الاقتراب من نافذة أو تفعيل دقة الموقع أو اختيار مدينتك من القائمة")
                 }
             }
         }

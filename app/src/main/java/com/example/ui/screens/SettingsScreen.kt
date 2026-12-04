@@ -165,6 +165,7 @@ fun SettingsScreen(
     onSelectCity: (CityLocation) -> Unit,
     onSetManualLocation: (nameAr: String, countryAr: String, latitude: Double, longitude: Double, timeZoneId: String) -> Unit,
     onDetectGpsLocation: () -> Unit,
+    onDetectGpsLocationAfterEnable: () -> Unit = onDetectGpsLocation,
     onSelectCalculationMethod: (CalculationMethod) -> Unit,
     onSelectAsrMadhhab: (AsrMadhhab) -> Unit,
     onSaveMinuteAdjustments: (PrayerMinuteAdjustments) -> Unit,
@@ -248,7 +249,7 @@ fun SettingsScreen(
         if (result.resultCode == Activity.RESULT_OK ||
             DetailedLocationResolver.isLocationServicesEnabled(context)
         ) {
-            onDetectGpsLocation()
+            onDetectGpsLocationAfterEnable()
         }
     }
 
@@ -257,7 +258,7 @@ fun SettingsScreen(
     ) {
         onRefreshPermissions()
         if (DetailedLocationResolver.isLocationServicesEnabled(context)) {
-            onDetectGpsLocation()
+            onDetectGpsLocationAfterEnable()
         }
     }
 
@@ -480,7 +481,7 @@ fun SettingsScreen(
                             SettingsHubNavRow(
                                 icon = IslamicIcons.QiblaCompass,
                                 title = "الموقع الجغرافي التفصيلي والمنطقة الزمنية",
-                                valuePreview = "${settings.cityName} — ${settings.countryName} (${settings.timeZoneId})",
+                                valuePreview = "${settings.cityName} — ${settings.countryName} (\u2066${settings.timeZoneId}\u2069)",
                                 testTag = "hub_row_location",
                                 onClick = { activeSubPage = SettingsSubPage.LOCATION }
                             )
@@ -846,7 +847,8 @@ fun SettingsScreen(
                             SettingsActionRow(
                                 title = "${settings.cityName} — ${settings.countryName}",
                                 subtitle = "المصدر: ${settings.locationSource.labelAr}\n" +
-                                    "\u200E(${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)}) • ${settings.timeZoneId}",
+                                    "الإحداثيات: \u2066${String.format(Locale.US, "%.4f, %.4f", settings.latitude, settings.longitude)}\u2069\n" +
+                                    "المنطقة الزمنية: \u2066${settings.timeZoneId}\u2069",
                                 trailingText = "تغيير",
                                 testTag = "settings_city_button",
                                 icon = Icons.Filled.LocationOn,

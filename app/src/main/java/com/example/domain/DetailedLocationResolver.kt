@@ -14,14 +14,19 @@ import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
 import androidx.core.os.CancellationSignal
 import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -47,18 +52,19 @@ data class DetailedResolvedLocation(
 
 /**
  * خط أنابيب الموقع الجغرافي التفصيلي ثلاثي الطبقات (100% غير متزامن على Dispatchers.IO):
- * - الطبقة 1 (الإحداثيات الحية الهجينة): يدمج Google Play Services FusedLocationProviderClient
- *   (PRIORITY_HIGH_ACCURACY + PRIORITY_BALANCED_POWER_ACCURACY + lastLocation) بالتوازي مع
- *   LocationManager (FUSED + NETWORK + GPS + PASSIVE) وبث تحديثات نشط لضمان التقاط الموقع الدقيق
- *   سواء كان المستخدم داخل المباني (Wi-Fi/Cell) أو في الهواء الطلق (GPS).
- * - الطبقة 2 (العنوان التفصيلي الذكي): استدعاء Geocoder غير المتزامن (GeocodeListener لـ API 33+
- *   و Dispatchers.IO للإصدارات الأقدم) لاستخراج (الحي/المديرية، المدينة، الدولة) دون تكرار.
- * - الطبقة 3 (البديل المحلي الفوري دون إنترنت): حساب المسافة الكروية (Haversine) في قاعدة المدن
- *   والأحياء العربية والعالمية المدمجة لعرض أقرب منطقة دقيقة فوراً دون أي خطأ.
+ * - الطبقة 1 (الإحداثيات الحية الهجينة المتوازية): يطلق بالتوازي الكامل:
+ *   • بث التحديثات الحية عبر FusedLocationProviderClient (`PRIORITY_HIGH_ACCURACY` و`PRIORITY_BALANCED_POWER_ACCURACY`)
+ *   • طلبات `getCurrentLocation` السريعة
+ *   • مستمعات `LocationManager` لجميع المزودات المفعلة (`fused`, `network`, `gps`, `passive`)
+ *   بمهلة سباق متوازية تصل إلى 14 ثانية لضمان التقاط أول إحداثيات دقيقة حتى بعد التشغيل البارد لـ GPS
+ *   مباشرة من حوار تفعيل الموقع داخل التطبيق.
+ * - الطبقة 2 (العنوان التفصيلي الذكي): استدعاء Geocoder غير المتزامن بالعربية.
+ * - الطبقة 3 (البديل المحلي الفوري دون إنترنت): حساب المسافة الكروية (Haversine) لأقرب مدينة.
  */
 object DetailedLocationResolver {
 
     private const val EARTH_RADIUS_KM = 6371.0
+    private const val LIVE_RACE_TIMEOUT_MS = 14_000L
 
     fun isLocationServicesEnabled(context: Context): Boolean {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
@@ -82,8 +88,8 @@ object DetailedLocationResolver {
         onUnavailable: () -> Unit
     ) {
         runCatching {
-            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5_000L)
-                .setMinUpdateIntervalMillis(2_000L)
+            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3_000L)
+                .setMinUpdateIntervalMillis(1_000L)
                 .build()
             val settingsReq = LocationSettingsRequest.Builder()
                 .addLocationRequest(req)
@@ -105,10 +111,17 @@ object DetailedLocationResolver {
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun resolveLiveLocation(context: Context): DetailedResolvedLocation? = withContext(Dispatchers.IO) {
+    suspend fun resolveLiveLocation(
+        context: Context,
+        afterSettingsResolution: Boolean = false
+    ): DetailedResolvedLocation? = withContext(Dispatchers.IO) {
+        if (afterSettingsResolution) {
+            // Give Android LocationManagerService a brief moment to bring providers online after dialog OK
+            delay(500L)
+        }
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@withContext null
 
-        // Layer 1: Hybrid live coordinates (FusedLocationProviderClient + LocationManager + Cached fallback)
+        // Layer 1: Hybrid parallel live coordinates (Fused updates + getCurrentLocation + LocationManager + Cached fallback)
         val liveLocation = requestHybridFreshOrRecentLocation(context, lm) ?: return@withContext null
         val lat = liveLocation.latitude
         val lon = liveLocation.longitude
@@ -165,52 +178,82 @@ object DetailedLocationResolver {
         val fusedLast = withTimeoutOrNull(1_800L) { fusedLastDeferred.await() }
 
         val bestCached = pickBetterLocation(fusedLast, managerCached)
-        // If we have a very fresh fix (< 3 minutes old and accuracy <= 250m), return immediately
+        // If we have a fresh fix (< 3 minutes old and accuracy <= 400m), return immediately
         if (bestCached != null &&
             (now - bestCached.time) in 0..180_000L &&
-            (bestCached.accuracy <= 0f || bestCached.accuracy <= 250f)
+            (bestCached.accuracy <= 0f || bestCached.accuracy <= 400f)
         ) {
             return@coroutineScope bestCached
         }
 
-        // 2. Request live fix concurrently from Fused (High Accuracy + Balanced) and LocationManager
-        val fusedHighJob = async {
-            withTimeoutOrNull(5_500L) {
-                awaitFusedCurrentLocation(context, Priority.PRIORITY_HIGH_ACCURACY)
-            }
-        }
-        val fusedBalancedJob = async {
-            withTimeoutOrNull(4_500L) {
-                awaitFusedCurrentLocation(context, Priority.PRIORITY_BALANCED_POWER_ACCURACY)
-            }
-        }
-        val managerLiveJob = async {
-            withTimeoutOrNull(5_500L) {
-                awaitLocationManagerLiveFix(context, lm)
+        // 2. Parallel race across ALL live Fused & LocationManager providers (handles cold-start GPS/Wi-Fi)
+        val winner = CompletableDeferred<Location>()
+        fun offerFix(loc: Location?) {
+            if (isValidLocation(loc) && !winner.isCompleted) {
+                winner.complete(loc!!)
             }
         }
 
-        val fusedBalanced = fusedBalancedJob.await()
-        if (isValidLocation(fusedBalanced) && (fusedBalanced!!.accuracy <= 120f)) {
-            fusedHighJob.cancel()
-            managerLiveJob.cancel()
-            return@coroutineScope fusedBalanced
+        val raceScopeJob = launch {
+            // 2a. Active FusedLocationProviderClient stream (Balanced Power -> ultra-fast indoor Wi-Fi/Cell)
+            launch {
+                val loc = awaitFusedActiveUpdate(context, Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                offerFix(loc)
+            }
+            // 2b. Active FusedLocationProviderClient stream (High Accuracy -> GPS + Wi-Fi/Cell)
+            launch {
+                val loc = awaitFusedActiveUpdate(context, Priority.PRIORITY_HIGH_ACCURACY)
+                offerFix(loc)
+            }
+            // 2c. Immediate Fused getCurrentLocation shots
+            launch {
+                val loc = awaitFusedCurrentLocation(context, Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                offerFix(loc)
+            }
+            launch {
+                val loc = awaitFusedCurrentLocation(context, Priority.PRIORITY_HIGH_ACCURACY)
+                offerFix(loc)
+            }
+            // 2d. Parallel LocationManager active listeners across all providers (no sequential bottleneck)
+            val providers = listOf(
+                "fused",
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.GPS_PROVIDER
+            )
+            for (provider in providers) {
+                launch {
+                    val isEnabled = runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
+                    if (!isEnabled) {
+                        // Brief retry after cold location activation in case provider registers slightly late
+                        delay(800L)
+                    }
+                    if (runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)) {
+                        launch {
+                            val single = awaitSingleLocationFix(context, lm, provider)
+                            offerFix(single)
+                        }
+                        launch {
+                            val active = awaitActiveLocationUpdate(lm, provider)
+                            offerFix(active)
+                        }
+                    }
+                }
+            }
         }
 
-        val fusedHigh = fusedHighJob.await()
-        if (isValidLocation(fusedHigh)) {
-            managerLiveJob.cancel()
-            return@coroutineScope pickBetterLocation(fusedHigh, fusedBalanced)
+        val liveResult = withTimeoutOrNull(LIVE_RACE_TIMEOUT_MS) {
+            winner.await()
+        }
+        raceScopeJob.cancel()
+
+        if (isValidLocation(liveResult)) {
+            return@coroutineScope liveResult
         }
 
-        val managerLive = managerLiveJob.await()
-        val bestLive = pickBetterLocation(pickBetterLocation(fusedHigh, fusedBalanced), managerLive)
-        if (isValidLocation(bestLive)) {
-            return@coroutineScope bestLive
-        }
-
-        // 3. Fallback to any valid cached location from Fused or LocationManager
-        bestCached ?: getBestLocationManagerCached(lm)
+        // 3. Re-check Fused lastLocation & LocationManager cached after active providers warmed up
+        val postWarmFused = withTimeoutOrNull(1_500L) { awaitFusedLastLocation(context) }
+        val postWarmManager = getBestLocationManagerCached(lm)
+        pickBetterLocation(pickBetterLocation(postWarmFused, postWarmManager), bestCached)
     }
 
     private fun isValidLocation(loc: Location?): Boolean {
@@ -298,27 +341,43 @@ object DetailedLocationResolver {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun awaitLocationManagerLiveFix(
+    private suspend fun awaitFusedActiveUpdate(
         context: Context,
-        lm: LocationManager
-    ): Location? {
-        val candidateProviders = listOf(
-            "fused",
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.GPS_PROVIDER
-        ).filter { p -> runCatching { lm.isProviderEnabled(p) }.getOrDefault(false) }
-
-        for (provider in candidateProviders) {
-            val fix = withTimeoutOrNull(2_800L) {
-                awaitSingleLocationFix(context, lm, provider)
-            }
-            if (isValidLocation(fix)) return fix
+        priority: Int
+    ): Location? = suspendCancellableCoroutine { cont ->
+        val client = runCatching { LocationServices.getFusedLocationProviderClient(context) }.getOrNull()
+        if (client == null) {
+            if (cont.isActive) cont.resume(null)
+            return@suspendCancellableCoroutine
         }
-
-        // Active listener fallback across first enabled provider
-        val activeProvider = candidateProviders.firstOrNull() ?: return null
-        return withTimeoutOrNull(3_000L) {
-            awaitActiveLocationUpdate(lm, activeProvider)
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val loc = result.locations.lastOrNull { isValidLocation(it) }
+                    ?: result.lastLocation?.takeIf { isValidLocation(it) }
+                if (loc != null) {
+                    runCatching { client.removeLocationUpdates(this) }
+                    if (cont.isActive) cont.resume(loc)
+                }
+            }
+        }
+        cont.invokeOnCancellation {
+            runCatching { client.removeLocationUpdates(callback) }
+        }
+        runCatching {
+            val req = LocationRequest.Builder(priority, 1_000L)
+                .setMinUpdateIntervalMillis(500L)
+                .setMaxUpdateDelayMillis(0L)
+                .setWaitForAccurateLocation(false)
+                .setMaxUpdates(2)
+                .build()
+            client.requestLocationUpdates(req, callback, Looper.getMainLooper())
+                .addOnFailureListener {
+                    runCatching { client.removeLocationUpdates(callback) }
+                    if (cont.isActive) cont.resume(null)
+                }
+        }.onFailure {
+            runCatching { client.removeLocationUpdates(callback) }
+            if (cont.isActive) cont.resume(null)
         }
     }
 
@@ -338,7 +397,7 @@ object DetailedLocationResolver {
                 ContextCompat.getMainExecutor(context)
             ) { location ->
                 if (cont.isActive) {
-                    cont.resume(location)
+                    cont.resume(location?.takeIf { isValidLocation(it) })
                 }
             }
         }.onFailure {
@@ -355,9 +414,11 @@ object DetailedLocationResolver {
     ): Location? = suspendCancellableCoroutine { cont ->
         val listener = object : LocationListenerCompat {
             override fun onLocationChanged(location: Location) {
-                runCatching { lm.removeUpdates(this) }
-                if (cont.isActive) {
-                    cont.resume(location)
+                if (isValidLocation(location)) {
+                    runCatching { lm.removeUpdates(this) }
+                    if (cont.isActive) {
+                        cont.resume(location)
+                    }
                 }
             }
         }
@@ -366,7 +427,7 @@ object DetailedLocationResolver {
         }
         runCatching {
             val req = LocationRequestCompat.Builder(500L)
-                .setMaxUpdates(1)
+                .setMaxUpdates(2)
                 .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
                 .build()
             LocationManagerCompat.requestLocationUpdates(
@@ -391,7 +452,7 @@ object DetailedLocationResolver {
         if (!Geocoder.isPresent()) return@withContext null
         val geocoder = Geocoder(context, Locale("ar"))
 
-        val address: Address? = withTimeoutOrNull(4_000L) {
+        val address: Address? = withTimeoutOrNull(5_000L) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 suspendCancellableCoroutine { cont ->
                     runCatching {
