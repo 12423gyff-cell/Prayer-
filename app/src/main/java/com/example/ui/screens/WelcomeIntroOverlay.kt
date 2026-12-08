@@ -290,33 +290,44 @@ fun WelcomeIntroOverlay(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Slanted (-6°) iPhone-style RTL reveal calligraphy container in pure bright white (#FFFFFF)
+                // Enlarged pure-white Arabic calligraphy greeting ("مرحباً بك يا [الاسم]") with generous zero-clip bounds
+                val adaptiveNameFontSize = when {
+                    activeDisplayName.length > 20 -> 44.sp
+                    activeDisplayName.length > 14 -> 52.sp
+                    else -> 62.sp
+                }
+                val adaptiveNameLineHeight = when {
+                    activeDisplayName.length > 20 -> 68.sp
+                    activeDisplayName.length > 14 -> 78.sp
+                    else -> 92.sp
+                }
+
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawWithContent {
                             val revealWidth = size.width * rtlRevealProgress
-                            val leftEdge = (size.width - revealWidth).coerceAtLeast(0f)
+                            val leftEdge = (size.width - revealWidth - 28f).coerceAtLeast(-28f)
                             clipRect(
                                 left = leftEdge,
-                                top = -28f,
-                                right = size.width,
-                                bottom = size.height + 28f
+                                top = -80f,
+                                right = size.width + 28f,
+                                bottom = size.height + 80f
                             ) {
                                 this@drawWithContent.drawContent()
                             }
                         }
                 ) {
                     EngravedCalligraphyText(
-                        text = if (activeDisplayName.isNotBlank()) "مرحباً يا" else "مرحباً بك",
+                        text = if (activeDisplayName.isNotBlank()) "مرحباً بك يا" else "مرحباً بك",
                         fontFamily = com.example.ui.theme.UrduTypesettingFontFamily,
-                        fontSize = 62.sp,
-                        lineHeight = 92.sp,
-                        slantDegrees = -6f,
+                        fontSize = if (activeDisplayName.isNotBlank()) 66.sp else 74.sp,
+                        lineHeight = if (activeDisplayName.isNotBlank()) 98.sp else 108.sp,
+                        slantDegrees = -4f,
                         useGoldenIvoryBrush = false,
                         solidColor = Color.White,
-                        shadowColor = Color(0xE6011411),
+                        shadowColor = Color(0xEC01120F),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.testTag("welcome_engraved_heading")
                     )
@@ -325,13 +336,14 @@ fun WelcomeIntroOverlay(
                         EngravedCalligraphyText(
                             text = activeDisplayName,
                             fontFamily = com.example.ui.theme.UrduTypesettingFontFamily,
-                            fontSize = 54.sp,
-                            lineHeight = 82.sp,
-                            slantDegrees = -6f,
+                            fontSize = adaptiveNameFontSize,
+                            lineHeight = adaptiveNameLineHeight,
+                            slantDegrees = -4f,
                             useGoldenIvoryBrush = false,
                             solidColor = Color.White,
-                            shadowColor = Color(0xE6011411),
+                            shadowColor = Color(0xEC01120F),
                             textAlign = TextAlign.Center,
+                            maxLines = 2,
                             modifier = Modifier.testTag("welcome_engraved_user_name")
                         )
                     }
@@ -342,8 +354,9 @@ fun WelcomeIntroOverlay(
                 Text(
                     text = "رفيق الصلاة والسنن",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = Color(0xFFEBD29A),
                         fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
                         letterSpacing = 0.5.sp
                     ),
                     textAlign = TextAlign.Center
@@ -355,8 +368,8 @@ fun WelcomeIntroOverlay(
                 if (savedUserName.isBlank() && !justConfirmedName) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0x80062621),
-                        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.7f)),
+                        color = Color(0x9405241F),
+                        border = BorderStroke(1.3.dp, Color(0xB8E1C06D)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -365,9 +378,10 @@ fun WelcomeIntroOverlay(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
-                                text = "اختر اسمك ليُحفظ في ذاكرة التطبيق ويظهر باللون الأبيض في ترحيبك دائماً",
+                                text = "اكتب اسمك ليظهر لك الترحيب بحجم واضح وجميل عند كل فتح للتطبيق",
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    color = Color.White
+                                    color = Color.White,
+                                    fontSize = 13.sp
                                 ),
                                 textAlign = TextAlign.Center
                             )
@@ -379,7 +393,7 @@ fun WelcomeIntroOverlay(
                                     Text(
                                         text = "اكتب اسمك هنا (مثال: محمد أحمد…)",
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            color = Color.White.copy(alpha = 0.7f)
+                                            color = Color.White.copy(alpha = 0.72f)
                                         ),
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth()
@@ -388,16 +402,17 @@ fun WelcomeIntroOverlay(
                                 textStyle = MaterialTheme.typography.titleLarge.copy(
                                     fontFamily = ArefRuqaaFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 24.sp,
+                                    fontSize = 27.sp,
+                                    lineHeight = 42.sp,
                                     color = Color.White,
                                     textAlign = TextAlign.Center
                                 ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color.White,
+                                    focusedBorderColor = Color(0xFFE1C06D),
                                     unfocusedBorderColor = Color.White.copy(alpha = 0.75f),
-                                    focusedContainerColor = Color(0x33FFFFFF),
+                                    focusedContainerColor = Color(0x36FFFFFF),
                                     unfocusedContainerColor = Color(0x1FFFFFFF),
                                     cursorColor = Color.White,
                                     focusedTextColor = Color.White,

@@ -55,6 +55,7 @@ fun VoiceReminderSettingsCard(
     audioPlayback: AudioPlaybackUiState,
     onSetEnabled: (Boolean) -> Unit,
     onSetScreenUnlockEnabled: (Boolean) -> Unit = {},
+    onSetBackgroundKeeperEnabled: (Boolean) -> Unit = {},
     onSetIntervalMinutes: (Int) -> Unit,
     onSetQuietHoursEnabled: (Boolean) -> Unit,
     onSetQuietHours: (startHour: Int, endHour: Int) -> Unit,
@@ -225,12 +226,12 @@ fun VoiceReminderSettingsCard(
                             )
                             Column {
                                 Text(
-                                    text = "التذكير الفوري عند فتح قفل الشاشة",
+                                    text = "الصلاة على النبي ﷺ عند فتح قفل الشاشة",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "يذكّرك بالصلاة على النبي ﷺ (التسجيل القصير المستمر) أو أحد الأذكار الكبيرة عند تشغيل الجوال خارج وقت الصلاة",
+                                    text = "يُشغّل الصلاة القصيرة على النبي ﷺ فور فتح القفل بفاصل دقيقتين خارج أوقات الصلاة",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -240,6 +241,51 @@ fun VoiceReminderSettingsCard(
                             checked = uiState.screenUnlockEnabled,
                             onCheckedChange = onSetScreenUnlockEnabled,
                             modifier = Modifier.testTag("voice_screen_unlock_switch"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ext.solidActionContent,
+                                checkedTrackColor = ext.solidActionBg
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // Lightweight Background Keeper Toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Shield,
+                                contentDescription = null,
+                                tint = ext.goldAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "الحارس الخلفي الخفيف لدقة التذكيرات",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "خدمة خفيفة بإشعار صامت تضمن عمل التذكيرات بوقتها بالضبط واستجابة فتح القفل دون إغلاق النظام للتطبيق",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = uiState.backgroundKeeperEnabled,
+                            onCheckedChange = onSetBackgroundKeeperEnabled,
+                            modifier = Modifier.testTag("voice_background_keeper_switch"),
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = ext.solidActionContent,
                                 checkedTrackColor = ext.solidActionBg

@@ -222,19 +222,20 @@ class VoiceReminderScheduler(
             0
         }
 
-        val lastPlayedAt = prefs.getLong(KEY_LAST_REMINDER_PLAYED_AT_MS, 0L)
+        val lastUnlockAt = prefs.getLong(KEY_LAST_UNLOCK_SALAWAT_AT_MS, 0L)
         val nextEligibleUnlockMs = prefs.getLong(KEY_NEXT_ELIGIBLE_UNLOCK_MS, 0L)
 
         val unlockEval = VoiceReminderPolicy.evaluateScreenUnlockCooldownAndProbability(
             nowMillis = nowMillis,
-            lastReminderPlayedAtMillis = lastPlayedAt,
+            lastReminderPlayedAtMillis = lastUnlockAt,
             nextEligibleUnlockMillis = nextEligibleUnlockMs,
             dailyPlayedCount = dailyCount,
             randomRoll0To99 = randomRoll0To99
         )
 
         if (!unlockEval.allowed && unlockEval.reason == VoiceGuardBlockReason.RANDOM_SKIP_FOR_GENTLENESS) {
-            val snoozeUntil = unlockEval.blockedUntilMillis ?: (nowMillis + 15 * 60_000L)
+            val snoozeUntil = unlockEval.blockedUntilMillis
+                ?: (nowMillis + VoiceReminderPolicy.UNLOCK_SKIP_SNOOZE_MINUTES * 60_000L)
             prefs.edit().putLong(KEY_NEXT_ELIGIBLE_UNLOCK_MS, snoozeUntil).apply()
         }
 
@@ -296,9 +297,13 @@ class VoiceReminderScheduler(
             it.id == VoiceReminderPolicy.SHORT_CONTINUOUS_SALAWAT_CLIP_ID
         }
 
-        // Continuous Salawat alternation: whenever the last played clip was NOT the short continuous
-        // Salawat clip (and we are not in the pre-prayer preparation window), play the short Salawat clip!
-        // When the last played clip WAS the short Salawat clip, pick one of the 31 long Dhikr clips.
+        // Screen unlock: always deliver the dedicated short Salawat clip upon unlocking the lockscreen!
+        if (isScreenUnlock && shortSalawatClip != null) {
+            return@withContext shortSalawatClip
+        }
+
+        // Periodic scheduled triggers: alternate between the dedicated short Salawat clip and
+        // the 31 long contextual Dhikr clips (unless approaching prayer prep window).
         if (!preferPrep && shortSalawatClip != null && lastPlayedId != shortSalawatClip.id) {
             return@withContext shortSalawatClip
         }
@@ -321,30 +326,42 @@ class VoiceReminderScheduler(
     suspend fun recordReminderPlayed(
         clipId: String,
         nowMillis: Long = System.currentTimeMillis(),
-        randomCooldownUnit0To100: Int = Random.nextInt(101)
+        randomCooldownUnit0To100: Int = Random.nextInt(101),
+        isScreenUnlock: Boolean = false
     ) = withContext(Dispatchers.IO) {
-        settingsRepository.setLastPlayedVoiceClipId(clipId)
+        if (!isScreenUnlock) {
+            settingsRepository.setLastPlayedVoiceClipId(clipId)
+        }
         val settings = settingsRepository.getSettingsOnce()
         val tz = TimeZone.getTimeZone(settings.timeZoneId)
         val todayKey = formatLocalDayKey(nowMillis, tz)
         val savedDayKey = prefs.getString(KEY_DAILY_DATE_KEY, "").orEmpty()
         val prevCount = if (savedDayKey == todayKey) prefs.getInt(KEY_DAILY_PLAYED_COUNT, 0) else 0
 
-        val updatedRecent = (listOf(clipId) + getRecentPlayedClipIds())
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(MAX_RECENT_CLIP_HISTORY)
+        val updatedRecent = if (isScreenUnlock) {
+            getRecentPlayedClipIds()
+        } else {
+            (listOf(clipId) + getRecentPlayedClipIds())
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(MAX_RECENT_CLIP_HISTORY)
+        }
 
-        val cooldownMs = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(randomCooldownUnit0To100)
-        val nextUnlockMs = nowMillis + cooldownMs
-
-        prefs.edit()
+        val editor = prefs.edit()
             .putLong(KEY_LAST_REMINDER_PLAYED_AT_MS, nowMillis)
-            .putLong(KEY_NEXT_ELIGIBLE_UNLOCK_MS, nextUnlockMs)
             .putString(KEY_DAILY_DATE_KEY, todayKey)
             .putInt(KEY_DAILY_PLAYED_COUNT, prevCount + 1)
             .putString(KEY_RECENT_CLIP_IDS, updatedRecent.joinToString(","))
-            .apply()
+
+        if (isScreenUnlock) {
+            val cooldownMs = VoiceReminderPolicy.computeRandomizedUnlockCooldownMillis(randomCooldownUnit0To100)
+            val nextUnlockMs = nowMillis + cooldownMs
+            editor
+                .putLong(KEY_LAST_UNLOCK_SALAWAT_AT_MS, nowMillis)
+                .putLong(KEY_NEXT_ELIGIBLE_UNLOCK_MS, nextUnlockMs)
+        }
+
+        editor.apply()
     }
 
     fun getRecentPlayedClipIds(): List<String> {
@@ -356,6 +373,7 @@ class VoiceReminderScheduler(
     fun resetCooldownStateForTest() {
         prefs.edit()
             .remove(KEY_LAST_REMINDER_PLAYED_AT_MS)
+            .remove(KEY_LAST_UNLOCK_SALAWAT_AT_MS)
             .remove(KEY_NEXT_ELIGIBLE_UNLOCK_MS)
             .remove(KEY_DAILY_DATE_KEY)
             .remove(KEY_DAILY_PLAYED_COUNT)
@@ -400,6 +418,63 @@ class VoiceReminderScheduler(
             nextSafeMillis
         }
 
+    /**
+     * Handles a blocked periodic trigger intelligently:
+     * - If temporarily blocked by an active call, external video/media, silent mode, locked screen,
+     *   or active Adhan, schedules a quick 3-minute retry instead of losing an entire interval.
+     * - If blocked by Prayer Guard or Night Quiet Hours, schedules cleanly right after the window.
+     */
+    suspend fun handleBlockedTrigger(
+        reason: VoiceGuardBlockReason,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long {
+        if (reason == VoiceGuardBlockReason.FEATURE_DISABLED) {
+            cancel()
+            return 0L
+        }
+        val isTransient = reason == VoiceGuardBlockReason.MEDIA_OR_VIDEO_PLAYING ||
+            reason == VoiceGuardBlockReason.ACTIVE_CALL ||
+            reason == VoiceGuardBlockReason.PHONE_SILENT_OR_VIBRATE ||
+            reason == VoiceGuardBlockReason.SCREEN_LOCKED_OR_OFF ||
+            reason == VoiceGuardBlockReason.ADHAN_PLAYING
+        return if (isTransient) {
+            rescheduleForTransientRetry(nowMillis)
+        } else {
+            reschedule(nowMillis)
+        }
+    }
+
+    suspend fun rescheduleForTransientRetry(nowMillis: Long = System.currentTimeMillis()): Long =
+        withContext(Dispatchers.IO) {
+            notificationHelper.ensureChannels()
+            cancel()
+
+            val settings = settingsRepository.getSettingsOnce()
+            if (!settings.voiceRemindersEnabled) {
+                return@withContext 0L
+            }
+
+            val triple = computeScheduleTriple(settings, nowMillis)
+            val retryMillis = VoiceReminderPolicy.computeRetrySafeTriggerMillis(
+                nowMillis = nowMillis,
+                todaySchedule = triple.today,
+                tomorrowSchedule = triple.tomorrow,
+                yesterdaySchedule = triple.yesterday,
+                timeZone = triple.timeZone,
+                quietHoursEnabled = settings.voiceReminderQuietHoursEnabled,
+                quietStartHour = settings.voiceReminderQuietStartHour,
+                quietEndHour = settings.voiceReminderQuietEndHour
+            )
+
+            val pendingIntent = buildAlarmPendingIntent(PendingIntent.FLAG_UPDATE_CURRENT)
+            val canExact = PermissionStatusChecker.check(context).canScheduleExactAlarms
+            scheduleAlarm(retryMillis, pendingIntent, canExact)
+
+            prefs.edit().putLong(KEY_NEXT_TRIGGER_MS, retryMillis).apply()
+            _nextTriggerMillis.value = retryMillis
+            retryMillis
+        }
+
     fun cancel() {
         val am = alarmManager
         val existing = buildAlarmPendingIntentOrNull()
@@ -411,17 +486,31 @@ class VoiceReminderScheduler(
         _nextTriggerMillis.value = 0L
     }
 
-    suspend fun ensureActiveSchedule(nowMillis: Long = System.currentTimeMillis()): Long {
-        val settings = settingsRepository.getSettingsOnce()
-        if (!settings.voiceRemindersEnabled) return 0L
-        val scheduled = _nextTriggerMillis.value
-        val existingPi = buildAlarmPendingIntentOrNull()
-        return if (scheduled <= nowMillis || existingPi == null) {
-            reschedule(nowMillis)
-        } else {
-            scheduled
+    /**
+     * Preserves an already-valid upcoming scheduled slot instead of resetting the countdown
+     * every time the user opens the app or the background process restarts.
+     */
+    suspend fun ensureActiveSchedule(nowMillis: Long = System.currentTimeMillis()): Long =
+        withContext(Dispatchers.IO) {
+            val settings = settingsRepository.getSettingsOnce()
+            if (!settings.voiceRemindersEnabled) {
+                cancel()
+                return@withContext 0L
+            }
+            val scheduled = _nextTriggerMillis.value
+            val maxReasonableHorizon = nowMillis + (settings.voiceReminderIntervalMinutes + 60) * 60_000L
+            if (scheduled > nowMillis + 2_000L && scheduled <= maxReasonableHorizon) {
+                val existingPi = buildAlarmPendingIntentOrNull()
+                if (existingPi == null) {
+                    val pi = buildAlarmPendingIntent(PendingIntent.FLAG_UPDATE_CURRENT)
+                    val canExact = PermissionStatusChecker.check(context).canScheduleExactAlarms
+                    scheduleAlarm(scheduled, pi, canExact)
+                }
+                scheduled
+            } else {
+                reschedule(nowMillis)
+            }
         }
-    }
 
     fun isScreenInteractiveAndUnlocked(): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -474,12 +563,32 @@ class VoiceReminderScheduler(
         val am = alarmManager ?: return
         try {
             if (canExact) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+                val showIntent = Intent(context, com.example.MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val showPi = PendingIntent.getActivity(
+                    context,
+                    VOICE_REMINDER_SHOW_REQUEST_CODE,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val info = AlarmManager.AlarmClockInfo(triggerAtMillis, showPi)
+                am.setAlarmClock(info, pendingIntent)
             } else {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
             }
         } catch (_: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }.onFailure {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
+        } catch (_: Throwable) {
+            runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }.onFailure {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
         }
     }
 
@@ -487,6 +596,7 @@ class VoiceReminderScheduler(
         private const val PREFS_NAME = "rafiq_voice_reminder_prefs"
         private const val KEY_NEXT_TRIGGER_MS = "next_trigger_ms"
         private const val KEY_LAST_REMINDER_PLAYED_AT_MS = "last_reminder_played_at_ms"
+        private const val KEY_LAST_UNLOCK_SALAWAT_AT_MS = "last_unlock_salawat_at_ms"
         private const val KEY_NEXT_ELIGIBLE_UNLOCK_MS = "next_eligible_unlock_ms"
         private const val KEY_DAILY_DATE_KEY = "daily_date_key"
         private const val KEY_DAILY_PLAYED_COUNT = "daily_played_count"
@@ -494,5 +604,6 @@ class VoiceReminderScheduler(
         private const val MAX_RECENT_CLIP_HISTORY = 8
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         const val VOICE_REMINDER_REQUEST_CODE = 910_500
+        private const val VOICE_REMINDER_SHOW_REQUEST_CODE = 910_501
     }
 }

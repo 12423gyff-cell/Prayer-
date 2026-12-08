@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,18 +60,17 @@ import com.example.domain.IqamahUiState
 import com.example.ui.HomeFardRow
 import com.example.ui.HomeUiState
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.example.ui.components.EngravedCalligraphyText
+import com.example.ui.components.EmeraldWelcomeBannerCard
 import com.example.ui.components.IslamicIcons
 import com.example.ui.components.IslamicMedallionIconBadge
-import com.example.ui.components.IsolatedCountdownTicker
+import com.example.ui.components.OrnamentalNextPrayerHeroCard
 import com.example.ui.components.RafiqCard
+import com.example.ui.components.TourAnchorIds
 import com.example.ui.components.prayerIslamicIcon
-import com.example.ui.theme.EngravedHomeBannerGreetingStyle
+import com.example.ui.components.tourAnchor
 import com.example.ui.theme.EngravedSectionHeaderStyle
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.TealPrimary
-import com.example.ui.theme.TealPrimaryDark
 import com.example.ui.theme.rafiqColors
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -94,63 +95,13 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 0: Serene modern Islamic prayer-time panoramic banner with engraved personal greeting
+            // 0: Emerald & Gold Ornamental Personal Greeting Banner with crystal-clear white name
             item(key = "home_banner") {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(116.dp)
-                        .testTag("home_header_banner")
-                        .clickable(onClick = onOpenLocationSettings),
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(0.9.dp, MaterialTheme.rafiqColors.goldAccent.copy(alpha = 0.5f)),
-                    color = MaterialTheme.rafiqColors.softAccentBg
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Image(
-                            painter = painterResource(R.drawable.img_islamic_botanical_emblem),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color(0x88041F1B),
-                                            Color(0x33041F1B),
-                                            Color(0x77041F1B)
-                                        )
-                                    )
-                                )
-                                .padding(horizontal = 18.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                EngravedCalligraphyText(
-                                    text = if (uiState.userName.isNotBlank()) {
-                                        "مرحباً يا ${uiState.userName}"
-                                    } else {
-                                        "مرحباً بك في رفيق الصلاة"
-                                    },
-                                    style = EngravedHomeBannerGreetingStyle,
-                                    slantDegrees = -3f,
-                                    useGoldenIvoryBrush = true,
-                                    modifier = Modifier.testTag("home_user_greeting_text")
-                                )
-                                Text(
-                                    text = "حافظ على صلاتك وسننك الرواتب في وقتها",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = Color.White.copy(alpha = 0.92f)
-                                    ),
-                                    color = Color.White.copy(alpha = 0.92f)
-                                )
-                            }
-                        }
-                    }
-                }
+                EmeraldWelcomeBannerCard(
+                    userName = uiState.userName,
+                    onClick = onOpenLocationSettings,
+                    modifier = Modifier.tourAnchor(TourAnchorIds.HOME_WELCOME_BANNER)
+                )
             }
 
             // 1, 2, 3: City & Location + Hijri/Gregorian Dates + Current Live Time
@@ -166,35 +117,45 @@ fun HomeScreen(
                 )
             }
 
-            // 4, 5, 6, 7: Next Prayer Hero Card with Real Entry Time & Isolated Live Countdown
+            // 4, 5, 6, 7: Ornamental Scalloped-Arch Next Prayer Hero Card with Isolated Live Countdown
             item(key = "next_prayer_hero") {
-                NextPrayerHeroCard(
+                OrnamentalNextPrayerHeroCard(
                     prayerName = uiState.nextPrayerName,
                     entryTime = uiState.nextPrayerTimeText,
                     targetEpochMillis = uiState.nextPrayerTargetMillis,
                     countdownFallback = uiState.countdownText,
                     isTomorrow = uiState.nextPrayerIsTomorrow,
-                    onClick = { onOpenPrayerDetails(uiState.nextPrayerId) }
+                    onClick = { onOpenPrayerDetails(uiState.nextPrayerId) },
+                    modifier = Modifier.tourAnchor(TourAnchorIds.HOME_NEXT_PRAYER)
                 )
             }
 
-            // Quick Access Bar: Interactive Qibla Compass & Monthly Timetable / Imsakiya
+            // Quick Access Bar: Equal-height Qibla Compass & Hijri Fasting/Timetable cards
             item(key = "quick_tools_row") {
+                val shortQiblaLabel = if (uiState.qiblaDegrees > 0.0 || uiState.qiblaDirectionText.isNotBlank()) {
+                    String.format(Locale.US, "%.1f° من الشمال", uiState.qiblaDegrees)
+                } else {
+                    "الاتجاه والمعايرة"
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max)
+                        .tourAnchor(TourAnchorIds.HOME_QUICK_TOOLS),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     RafiqCard(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("home_qibla_compass_card")
                             .clickable(onClick = onOpenQiblaCompass),
                         containerColor = MaterialTheme.rafiqColors.softAccentBg
                     ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -204,14 +165,19 @@ fun HomeScreen(
                                 isHighlighted = true,
                                 contentDescription = "بوصلة القبلة"
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
                                     text = "بوصلة القبلة",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = uiState.qiblaDirectionText.ifBlank { "تحديد الاتجاه والمعايرة" },
+                                    text = shortQiblaLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
@@ -224,14 +190,15 @@ fun HomeScreen(
                     RafiqCard(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("home_monthly_timetable_card")
                             .clickable(onClick = onOpenMonthlyTimetable),
                         containerColor = MaterialTheme.rafiqColors.softAccentBg.copy(alpha = 0.94f)
                     ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -239,16 +206,21 @@ fun HomeScreen(
                                 icon = IslamicIcons.HijriCalendar,
                                 size = 40.dp,
                                 isHighlighted = true,
-                                contentDescription = "جدول المواقيت والإمساكية"
+                                contentDescription = "المؤقت الهجري والإمساكية"
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    text = "المؤقت الهجري والإمساكية",
+                                    text = "المؤقت الهجري",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "صيام الإثنين والخميس والأيام البيض",
+                                    text = "الصيام والإمساكية",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
@@ -294,7 +266,11 @@ fun HomeScreen(
                         )
                     }
 
-                    RafiqCard(modifier = Modifier.fillMaxWidth()) {
+                    RafiqCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tourAnchor(TourAnchorIds.HOME_TODAY_PRAYERS)
+                    ) {
                         uiState.fardRows.forEachIndexed { index, row ->
                             FardPrayerTimeRow(
                                 row = row,
@@ -661,116 +637,6 @@ private fun HomeHeaderSection(
     }
 }
 
-@Composable
-private fun NextPrayerHeroCard(
-    prayerName: String,
-    entryTime: String,
-    targetEpochMillis: Long,
-    countdownFallback: String,
-    isTomorrow: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(TealPrimary, TealPrimaryDark)
-                )
-            )
-            .clickable(onClick = onClick)
-            .padding(18.dp)
-            .testTag("next_prayer_card")
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isTomorrow) "الصلاة القادمة (غداً)" else stringResource(R.string.next_prayer_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = prayerName,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        modifier = Modifier.testTag("next_prayer_name")
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.94f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = IslamicIcons.Lantern,
-                        contentDescription = null,
-                        tint = TealPrimary,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-            }
-
-            // Inner light strip displaying isolated countdown and entry time (rock-solid 60/120 FPS)
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFF4F8F6),
-                contentColor = Color(0xFF1A2421),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.remaining_prefix),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TealPrimary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        IsolatedCountdownTicker(
-                            targetTimeMillis = targetEpochMillis,
-                            fallbackText = countdownFallback,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp
-                            ),
-                            color = Color(0xFF1A2421),
-                            modifier = Modifier.testTag("next_prayer_countdown")
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = entryTime,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF1A2421),
-                            modifier = Modifier.testTag("next_prayer_entry_time")
-                        )
-                        Text(
-                            text = stringResource(R.string.entry_time_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF4A5D57)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun FardPrayerTimeRow(

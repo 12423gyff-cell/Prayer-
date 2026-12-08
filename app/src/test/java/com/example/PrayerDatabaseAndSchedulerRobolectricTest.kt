@@ -240,6 +240,7 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
         assertNotEquals("Different days must have distinct request codes", codeDay1, codeDay2)
 
         // Duplicate prevention + ForegroundService dispatch test in PrayerAlarmReceiver
+        Shadows.shadowOf(app).clearStartedServices()
         val receiver = PrayerAlarmReceiver()
         val firstFire = receiver.handleAlarmFired(
             context = context,

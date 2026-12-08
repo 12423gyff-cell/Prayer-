@@ -31,11 +31,12 @@ object VoiceReminderPolicy {
 
     const val SHORT_CONTINUOUS_SALAWAT_CLIP_ID = "salawat_short_continuous"
 
-    const val UNLOCK_MIN_COOLDOWN_MINUTES = 5
-    const val UNLOCK_MAX_COOLDOWN_MINUTES = 15
-    const val UNLOCK_SKIP_SNOOZE_MINUTES = 5
-    const val UNLOCK_PLAY_PROBABILITY_PERCENT = 85
-    const val MAX_DAILY_VOICE_REMINDERS = 96
+    const val UNLOCK_MIN_COOLDOWN_MINUTES = 2
+    const val UNLOCK_MAX_COOLDOWN_MINUTES = 2
+    const val UNLOCK_SKIP_SNOOZE_MINUTES = 2
+    const val UNLOCK_PLAY_PROBABILITY_PERCENT = 100
+    const val TRANSIENT_RETRY_MINUTES = 3
+    const val MAX_DAILY_VOICE_REMINDERS = 240
 
     val SUPPORTED_INTERVAL_MINUTES = listOf(15, 30, 60, 120, 180)
 
@@ -178,6 +179,46 @@ object VoiceReminderPolicy {
         val safeIntervalMin = intervalMinutes.coerceIn(15, 360)
         var candidate = nowMillis + safeIntervalMin * MINUTE_MS
 
+        for (attempt in 0 until 24) {
+            val eval = evaluateTimeGuard(
+                epochMillis = candidate,
+                todaySchedule = todaySchedule,
+                tomorrowSchedule = tomorrowSchedule,
+                yesterdaySchedule = yesterdaySchedule,
+                timeZone = timeZone,
+                quietHoursEnabled = quietHoursEnabled,
+                quietStartHour = quietStartHour,
+                quietEndHour = quietEndHour
+            )
+            if (eval.allowed) {
+                return candidate
+            }
+            val resumeTarget = eval.blockedUntilMillis
+            candidate = if (resumeTarget != null && resumeTarget >= candidate) {
+                resumeTarget + SAFE_RESUME_BUFFER_MINUTES * MINUTE_MS
+            } else {
+                candidate + 5 * MINUTE_MS
+            }
+        }
+        return candidate
+    }
+
+    /**
+     * Computes a short retry slot ([TRANSIENT_RETRY_MINUTES] = 3 minutes) when a periodic reminder
+     * could not play due to a brief transient condition (active call, video playback, silent mode,
+     * or locked screen), while still respecting Prayer Guard and Night Quiet Hours.
+     */
+    fun computeRetrySafeTriggerMillis(
+        nowMillis: Long,
+        todaySchedule: DailyPrayerSchedule,
+        tomorrowSchedule: DailyPrayerSchedule,
+        yesterdaySchedule: DailyPrayerSchedule? = null,
+        timeZone: TimeZone,
+        quietHoursEnabled: Boolean,
+        quietStartHour: Int,
+        quietEndHour: Int
+    ): Long {
+        var candidate = nowMillis + TRANSIENT_RETRY_MINUTES * MINUTE_MS
         for (attempt in 0 until 24) {
             val eval = evaluateTimeGuard(
                 epochMillis = candidate,
@@ -347,7 +388,9 @@ object VoiceReminderPolicy {
             )
         }
 
-        if (randomRoll0To99.coerceIn(0, 99) >= UNLOCK_PLAY_PROBABILITY_PERCENT) {
+        if (UNLOCK_PLAY_PROBABILITY_PERCENT < 100 &&
+            randomRoll0To99.coerceIn(0, 99) >= UNLOCK_PLAY_PROBABILITY_PERCENT
+        ) {
             return VoiceGuardEvaluation(
                 allowed = false,
                 reason = VoiceGuardBlockReason.RANDOM_SKIP_FOR_GENTLENESS,

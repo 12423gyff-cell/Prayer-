@@ -61,9 +61,18 @@ import com.example.ui.screens.WelcomeIntroOverlay
 import com.example.ui.theme.RafiqTheme
 import com.example.ui.theme.rafiqColors
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.Color
+import com.example.ui.components.APP_TOUR_STEPS
+import com.example.ui.components.AppTourOverlay
 import com.example.ui.components.IslamicIcons
+import com.example.ui.components.LocalTourAnchorRegistry
 import com.example.ui.components.RafiqBotanicalWatermarkBackground
+import com.example.ui.components.TourAnchorIds
+import com.example.ui.components.TourAnchorRegistry
+import com.example.ui.components.tourAnchor
+import com.example.ui.screens.SettingsSubPage
 
 object RafiqRoutes {
     const val HOME = "home"
@@ -112,6 +121,11 @@ fun RafiqApp(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     var showWelcomeIntro by rememberSaveable { mutableStateOf(initialPrayerId.isNullOrBlank()) }
+    var isTourActive by rememberSaveable { mutableStateOf(false) }
+    var tourStepIndex by rememberSaveable { mutableIntStateOf(0) }
+    var tourForcedSettingsSubPage by remember { mutableStateOf<SettingsSubPage?>(null) }
+    var hasAutoPromptedTourThisSession by rememberSaveable { mutableStateOf(false) }
+    val tourAnchorRegistry = remember { TourAnchorRegistry() }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
@@ -122,6 +136,7 @@ fun RafiqApp(
     LaunchedEffect(initialPrayerId) {
         if (!initialPrayerId.isNullOrBlank()) {
             showWelcomeIntro = false
+            isTourActive = false
             navController.navigate(RafiqRoutes.prayerDetail(initialPrayerId)) {
                 launchSingleTop = true
             }
@@ -145,7 +160,38 @@ fun RafiqApp(
         }
     }
 
+    // Automatically launch the 12-step guided tour once the first-launch welcome intro finishes
+    LaunchedEffect(showWelcomeIntro, settings.hasCompletedOnboardingTour) {
+        if (!showWelcomeIntro &&
+            !settings.hasCompletedOnboardingTour &&
+            !hasAutoPromptedTourThisSession &&
+            initialPrayerId.isNullOrBlank()
+        ) {
+            hasAutoPromptedTourThisSession = true
+            tourStepIndex = 0
+            isTourActive = true
+        }
+    }
+
+    // Synchronize active screen & Settings subpage automatically as the tour advances
+    LaunchedEffect(isTourActive, tourStepIndex) {
+        if (isTourActive) {
+            val step = APP_TOUR_STEPS[tourStepIndex.coerceIn(0, APP_TOUR_STEPS.lastIndex)]
+            if (currentDestination?.route != step.route) {
+                navigateTopLevel(step.route)
+            }
+            tourForcedSettingsSubPage = if (step.route == RafiqRoutes.SETTINGS) {
+                step.settingsSubPage ?: SettingsSubPage.HUB
+            } else {
+                null
+            }
+        } else {
+            tourForcedSettingsSubPage = null
+        }
+    }
+
     RafiqTheme(darkTheme = settings.darkThemeEnabled) {
+        CompositionLocalProvider(LocalTourAnchorRegistry provides tourAnchorRegistry) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Subtle, pale translucent botanical background across the entire app
             RafiqBotanicalWatermarkBackground(darkTheme = settings.darkThemeEnabled)
@@ -164,10 +210,20 @@ fun RafiqApp(
                         ) {
                             BOTTOM_NAV_ITEMS.forEach { item ->
                                 val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
+                                val navTourAnchor = when (item.route) {
+                                    RafiqRoutes.MY_LIST -> TourAnchorIds.NAV_MY_LIST
+                                    RafiqRoutes.LIBRARY -> TourAnchorIds.NAV_LIBRARY
+                                    RafiqRoutes.SETTINGS -> TourAnchorIds.NAV_SETTINGS
+                                    else -> null
+                                }
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateTopLevel(item.route) },
-                                    modifier = Modifier.testTag(item.testTag),
+                                    modifier = Modifier
+                                        .testTag(item.testTag)
+                                        .let { mod ->
+                                            if (navTourAnchor != null) mod.tourAnchor(navTourAnchor) else mod
+                                        },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -290,12 +346,19 @@ fun RafiqApp(
                             onSetDarkTheme = viewModel::setDarkTheme,
                             onSetUserName = viewModel::setUserName,
                             onReplayWelcomeIntro = { showWelcomeIntro = true },
+                            onReplayOnboardingTour = {
+                                viewModel.resetOnboardingTour()
+                                tourStepIndex = 0
+                                isTourActive = true
+                                navigateTopLevel(RafiqRoutes.HOME)
+                            },
                             onRefreshPermissions = viewModel::refreshPermissionStatus,
                             onRescheduleNow = viewModel::refreshPermissionsAndReschedule,
                             onScheduleLiveTestAlarm = viewModel::scheduleLiveTestAlarm,
                             voiceReminderUiState = voiceReminderState,
                             onSetVoiceRemindersEnabled = viewModel::setVoiceRemindersEnabled,
                             onSetVoiceReminderScreenUnlockEnabled = viewModel::setVoiceReminderScreenUnlockEnabled,
+                            onSetVoiceReminderBackgroundKeeperEnabled = viewModel::setVoiceReminderBackgroundKeeperEnabled,
                             onSetVoiceReminderIntervalMinutes = viewModel::setVoiceReminderIntervalMinutes,
                             onSetVoiceReminderQuietHoursEnabled = viewModel::setVoiceReminderQuietHoursEnabled,
                             onSetVoiceReminderQuietHours = viewModel::setVoiceReminderQuietHours,
@@ -307,7 +370,8 @@ fun RafiqApp(
                             },
                             onOpenMonthlyTimetable = {
                                 navController.navigate(RafiqRoutes.MONTHLY_TIMETABLE)
-                            }
+                            },
+                            forcedSubPage = tourForcedSettingsSubPage
                         )
                     }
 
@@ -365,7 +429,30 @@ fun RafiqApp(
                         showWelcomeIntro = false
                     }
                 )
+            } else if (isTourActive) {
+                AppTourOverlay(
+                    currentStepIndex = tourStepIndex,
+                    anchorRegistry = tourAnchorRegistry,
+                    onNext = {
+                        if (tourStepIndex < APP_TOUR_STEPS.lastIndex) {
+                            tourStepIndex += 1
+                        } else {
+                            isTourActive = false
+                            viewModel.completeOnboardingTour()
+                        }
+                    },
+                    onPrevious = {
+                        if (tourStepIndex > 0) {
+                            tourStepIndex -= 1
+                        }
+                    },
+                    onSkip = {
+                        isTourActive = false
+                        viewModel.completeOnboardingTour()
+                    }
+                )
             }
+        }
         }
     }
 }

@@ -134,7 +134,9 @@ import com.example.ui.components.EngravedCalligraphyText
 import com.example.ui.components.IslamicIcons
 import com.example.ui.components.IslamicMedallionIconBadge
 import com.example.ui.components.RafiqCard
+import com.example.ui.components.TourAnchorIds
 import com.example.ui.components.VoiceReminderSettingsCard
+import com.example.ui.components.tourAnchor
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.TealPrimary
 import com.example.ui.theme.rafiqColors
@@ -191,12 +193,14 @@ fun SettingsScreen(
     onSetDarkTheme: (Boolean) -> Unit,
     onSetUserName: (String) -> Unit,
     onReplayWelcomeIntro: () -> Unit,
+    onReplayOnboardingTour: () -> Unit = {},
     onRefreshPermissions: () -> Unit,
     onRescheduleNow: () -> Unit,
     onScheduleLiveTestAlarm: (Boolean) -> Unit,
     voiceReminderUiState: VoiceReminderUiState = VoiceReminderUiState(),
     onSetVoiceRemindersEnabled: (Boolean) -> Unit = {},
     onSetVoiceReminderScreenUnlockEnabled: (Boolean) -> Unit = {},
+    onSetVoiceReminderBackgroundKeeperEnabled: (Boolean) -> Unit = {},
     onSetVoiceReminderIntervalMinutes: (Int) -> Unit = {},
     onSetVoiceReminderQuietHoursEnabled: (Boolean) -> Unit = {},
     onSetVoiceReminderQuietHours: (Int, Int) -> Unit = { _, _ -> },
@@ -206,6 +210,7 @@ fun SettingsScreen(
     onOpenQiblaCompass: () -> Unit = {},
     onOpenMonthlyTimetable: () -> Unit = {},
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
+    forcedSubPage: SettingsSubPage? = null,
     onConsumeInitialSubPage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -216,6 +221,12 @@ fun SettingsScreen(
         if (initialSubPage != SettingsSubPage.HUB) {
             activeSubPage = initialSubPage
             onConsumeInitialSubPage()
+        }
+    }
+
+    LaunchedEffect(forcedSubPage) {
+        if (forcedSubPage != null) {
+            activeSubPage = forcedSubPage
         }
     }
 
@@ -428,6 +439,7 @@ fun SettingsScreen(
                                 title = "صوت الأذان والمؤذنين",
                                 valuePreview = "$selectedMuezzinName • ${audioManifest.muezzins.size} مؤذناً",
                                 testTag = "hub_row_adhan_sounds",
+                                modifier = Modifier.tourAnchor(TourAnchorIds.SETTINGS_ADHAN),
                                 onClick = { activeSubPage = SettingsSubPage.ADHAN_SOUNDS }
                             )
                             HorizontalDivider(
@@ -472,6 +484,7 @@ fun SettingsScreen(
                                 title = "التذكير الصوتي الذكي والتنبيه المسبق",
                                 valuePreview = if (voiceReminderUiState.enabled) "مفعّل (مع حارس الصلاة وعند فتح الشاشة)" else "اضغط لتفعيل الأذكار الصوتية الذكية",
                                 testTag = "hub_row_voice_reminders",
+                                modifier = Modifier.tourAnchor(TourAnchorIds.SETTINGS_VOICE_REMINDERS),
                                 onClick = { activeSubPage = SettingsSubPage.VOICE_REMINDERS }
                             )
                             HorizontalDivider(
@@ -495,6 +508,7 @@ fun SettingsScreen(
                                 valuePreview = "جاهزية النظام ($healthyPermissionsCount/3) • $scheduledCount منبهاً مجدولاً",
                                 testTag = "hub_row_adhan_health",
                                 statusTone = if (healthyPermissionsCount == 3) "green" else if (healthyPermissionsCount == 2) "amber" else "red",
+                                modifier = Modifier.tourAnchor(TourAnchorIds.SETTINGS_HEALTH),
                                 onClick = { activeSubPage = SettingsSubPage.ADHAN_HEALTH }
                             )
                             HorizontalDivider(
@@ -760,13 +774,15 @@ fun SettingsScreen(
                             audioPlayback = audioPlayback,
                             onSetEnabled = onSetVoiceRemindersEnabled,
                             onSetScreenUnlockEnabled = onSetVoiceReminderScreenUnlockEnabled,
+                            onSetBackgroundKeeperEnabled = onSetVoiceReminderBackgroundKeeperEnabled,
                             onSetIntervalMinutes = onSetVoiceReminderIntervalMinutes,
                             onSetQuietHoursEnabled = onSetVoiceReminderQuietHoursEnabled,
                             onSetQuietHours = onSetVoiceReminderQuietHours,
                             onSetOnlyWhenScreenOn = onSetVoiceReminderOnlyWhenScreenOn,
                             onPreviewClip = onPreviewVoiceReminderClip,
                             onStopAudio = onStopAudio,
-                            onTestVoiceReminder = onTestVoiceReminderNow
+                            onTestVoiceReminder = onTestVoiceReminderNow,
+                            modifier = Modifier.tourAnchor(TourAnchorIds.SETTINGS_VOICE_REMINDERS)
                         )
                     }
                     if (!permissionStatus.isIgnoringBatteryOptimizations ||
@@ -948,6 +964,16 @@ fun SettingsScreen(
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("معاينة فيديو الترحيب الآن", color = MaterialTheme.colorScheme.primary)
+                            }
+                            OutlinedButton(
+                                onClick = onReplayOnboardingTour,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_replay_tour_button")
+                            ) {
+                                Icon(Icons.Filled.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("إعادة الجولة الإرشادية للتطبيق", color = MaterialTheme.colorScheme.primary)
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             SettingsSwitchRow(
@@ -1319,11 +1345,12 @@ private fun SettingsHubNavRow(
     valuePreview: String,
     testTag: String,
     statusTone: String? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val ext = MaterialTheme.rafiqColors
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp)

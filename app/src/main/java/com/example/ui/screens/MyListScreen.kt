@@ -57,6 +57,8 @@ import com.example.ui.components.EngravedCalligraphyText
 import com.example.ui.components.PrayerCategoryCircleBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.StatusPillBadge
+import com.example.ui.components.TourAnchorIds
+import com.example.ui.components.tourAnchor
 import com.example.ui.theme.EngravedPrayerTitleStyle
 import com.example.ui.theme.EngravedSectionHeaderStyle
 import com.example.ui.theme.rafiqColors
@@ -83,7 +85,9 @@ fun MyListScreen(
         ) {
             item(key = "mylist_header") {
                 RafiqCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tourAnchor(TourAnchorIds.MY_LIST_HEADER),
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ) {
                     Column(

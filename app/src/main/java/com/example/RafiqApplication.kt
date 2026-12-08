@@ -64,7 +64,9 @@ class RafiqApplication : Application() {
             container.audioManifestRepository.refresh()
             container.voiceReminderRepository.refresh()
             container.reminderScheduler.rescheduleAll()
-            container.voiceReminderScheduler.reschedule()
+            container.voiceReminderScheduler.ensureActiveSchedule()
+            val settings = container.settingsRepository.getSettingsOnce()
+            com.example.scheduler.VoiceReminderKeeperService.syncWithSettings(this@RafiqApplication, settings)
         }
     }
 }

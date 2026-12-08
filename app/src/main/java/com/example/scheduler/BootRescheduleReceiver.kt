@@ -26,6 +26,8 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                 app.container.prayerRepository.ensureSeededFromAssets()
                 app.container.reminderScheduler.rescheduleAll()
                 app.container.voiceReminderScheduler.reschedule()
+                val settings = app.container.settingsRepository.getSettingsOnce()
+                VoiceReminderKeeperService.syncWithSettings(context.applicationContext, settings)
             } finally {
                 pendingResult.finish()
             }

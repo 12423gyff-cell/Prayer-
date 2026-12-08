@@ -201,8 +201,11 @@ class VoiceReminderPlaybackService : Service() {
                 screenInteractiveOverride = if (isScreenUnlock) true else null
             )
             if (!readiness.allowed) {
-                if (!isManualTest) {
-                    container.voiceReminderScheduler.reschedule(nowMillis)
+                if (!isManualTest && !isScreenUnlock) {
+                    container.voiceReminderScheduler.handleBlockedTrigger(
+                        reason = readiness.reason,
+                        nowMillis = nowMillis
+                    )
                 }
                 return false
             }
@@ -214,7 +217,8 @@ class VoiceReminderPlaybackService : Service() {
 
             container.voiceReminderScheduler.recordReminderPlayed(
                 clipId = clip.id,
-                nowMillis = nowMillis
+                nowMillis = nowMillis,
+                isScreenUnlock = isScreenUnlock
             )
 
             // Show persistent light-themed notification with the vocalized Dhikr text until tapped/cleared
@@ -241,7 +245,7 @@ class VoiceReminderPlaybackService : Service() {
                 onClipFinished()
             }
 
-            if (!isManualTest) {
+            if (!isManualTest && !isScreenUnlock) {
                 container.voiceReminderScheduler.reschedule(nowMillis + 5_000L)
             }
             return true

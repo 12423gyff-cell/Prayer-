@@ -49,8 +49,10 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_SUNRISE_ISHRAQ_ID = "rafiq_sunrise_ishraq"
         const val CHANNEL_SUNNAH_ID = "rafiq_sunnah_reminders"
         const val CHANNEL_VOICE_REMINDER_ID = "rafiq_voice_reminder_heads_up_v2"
+        const val CHANNEL_KEEPER_ID = "rafiq_background_keeper_min"
         const val VOICE_REMINDER_NOTIFICATION_ID = 88_420
         const val VOICE_REMINDER_FGS_NOTIFICATION_ID = 88_421
+        const val VOICE_KEEPER_NOTIFICATION_ID = 88_430
         const val EXTRA_PRAYER_ID = "extra_prayer_id"
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
         const val EXTRA_IS_FARD = "extra_is_fard"
@@ -59,6 +61,7 @@ class NotificationHelper(private val context: Context) {
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
         const val EXTRA_DATE_KEY = "extra_date_key"
         const val EXTRA_IS_TEST_ALARM = "extra_is_test_alarm"
+        const val EXTRA_MUEZZIN_NAME = "extra_muezzin_name"
 
         private const val NOTIF_TEXT_CANVAS_WIDTH_PX = 580
     }
@@ -145,12 +148,26 @@ class NotificationHelper(private val context: Context) {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        val keeperChannel = NotificationChannel(
+            CHANNEL_KEEPER_ID,
+            "حارس التذكيرات الصوتية وفتح القفل",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "إشعار صامت ومصغّر يُبقي التذكيرات الصوتية والصلاة على النبي ﷺ عند فتح القفل تعمل بدقة في الخلفية"
+            enableVibration(false)
+            enableLights(false)
+            setSound(null, null)
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+
         nm.createNotificationChannel(fardChannel)
         nm.createNotificationChannel(silentEntryChannel)
         nm.createNotificationChannel(iqamahChannel)
         nm.createNotificationChannel(sunriseIshraqChannel)
         nm.createNotificationChannel(sunnahChannel)
         nm.createNotificationChannel(voiceReminderChannel)
+        nm.createNotificationChannel(keeperChannel)
     }
 
     fun buildPrayerNotification(
@@ -351,6 +368,36 @@ class NotificationHelper(private val context: Context) {
 
     fun cancelVoiceReminderBanner() {
         cancelNotification(VOICE_REMINDER_NOTIFICATION_ID)
+    }
+
+    fun buildKeeperNotification(nextReminderTimeLabel: String = ""): Notification {
+        ensureChannels()
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            VOICE_KEEPER_NOTIFICATION_ID,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val subtitle = if (nextReminderTimeLabel.isNotBlank()) {
+            "التذكير الصوتي وفتح القفل نشطان • القادم: $nextReminderTimeLabel"
+        } else {
+            "الصلاة على النبي ﷺ عند فتح القفل والتذكير الدوري نشطان"
+        }
+        return NotificationCompat.Builder(context, CHANNEL_KEEPER_ID)
+            .setSmallIcon(R.drawable.ic_stat_rafiq)
+            .setColor(0xFF0B5544.toInt())
+            .setContentTitle("رفيق الصلاة والسنن")
+            .setContentText(subtitle)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setSilent(true)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .setContentIntent(pendingIntent)
+            .build()
     }
 
     private fun buildLightReminderRemoteViews(

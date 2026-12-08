@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.settings.UserSettings
@@ -249,7 +250,10 @@ fun MonthlyTimetableScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         IconButton(
                             onClick = onNavigateBack,
                             modifier = Modifier
@@ -264,10 +268,11 @@ fun MonthlyTimetableScreen(
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                         EngravedCalligraphyText(
-                            text = "المؤقت الهجري والصيام والإمساكية",
-                            fontSize = 22.sp,
-                            lineHeight = 34.sp,
-                            solidColor = MaterialTheme.colorScheme.primary
+                            text = "المؤقت الهجري والإمساكية",
+                            fontSize = 20.sp,
+                            lineHeight = 32.sp,
+                            solidColor = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
                         )
                     }
 
@@ -350,16 +355,22 @@ fun MonthlyTimetableScreen(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = currentMonthHeaderHijri,
-                                    style = MaterialTheme.typography.titleLarge.copy(
+                                    style = MaterialTheme.typography.titleMedium.copy(
                                         color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        lineHeight = 28.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "$currentMonthHeaderGregorian • ${settings.calculationMethod.labelAr}",
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
+                                        color = Color.White.copy(alpha = 0.86f)
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -455,53 +466,75 @@ fun MonthlyTimetableScreen(
                 }
             }
 
-            // Tab Switcher: (1) المؤقت الهجري السنوي وصيام السنن | (2) جدول مواقيت الشهر والإمساكية
+            // Clean Pill Segmented Tab Switcher (balanced single-line labels)
             item(key = "timetable_tab_switcher") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(0.9.dp, ext.goldAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    FilterChip(
-                        selected = activeTab == 0,
-                        onClick = { activeTab = 0 },
-                        label = {
-                            Text(
-                                text = "المؤقت الهجري وصيام السنن",
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
-                            )
-                        },
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("tab_hijri_annual_fasting"),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ext.solidActionBg,
-                            selectedLabelColor = ext.solidActionContent
-                        )
-                    )
-                    FilterChip(
-                        selected = activeTab == 1,
-                        onClick = { activeTab = 1 },
-                        label = {
-                            Text(
-                                text = "إمساكية ومواقيت الشهر",
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("tab_monthly_imsakiya"),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ext.solidActionBg,
-                            selectedLabelColor = ext.solidActionContent
-                        )
-                    )
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            onClick = { activeTab = 0 },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (activeTab == 0) ext.solidActionBg else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("tab_hijri_annual_fasting")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Text(
+                                    text = "صيام السنن والهجري",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp
+                                    ),
+                                    color = if (activeTab == 0) ext.solidActionContent else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { activeTab = 1 },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (activeTab == 1) ext.solidActionBg else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("tab_monthly_imsakiya")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Text(
+                                    text = "إمساكية الشهر",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp
+                                    ),
+                                    color = if (activeTab == 1) ext.solidActionContent else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
             if (activeTab == 0) {
-                // Section A: Night-Before Fasting Audio Reminder Card (with direct preview of the 3 clips)
+                // Section A: Compact, Clean Fasting Reminder Card with 3 uniform quick-listen buttons
                 item(key = "fasting_night_before_card") {
                     RafiqCard(
                         modifier = Modifier
@@ -511,7 +544,7 @@ fun MonthlyTimetableScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
@@ -520,20 +553,27 @@ fun MonthlyTimetableScreen(
                             ) {
                                 IslamicMedallionIconBadge(
                                     icon = IslamicIcons.HijriCalendar,
-                                    size = 42.dp,
+                                    size = 38.dp,
                                     isHighlighted = true,
                                     contentDescription = "تذكير الصيام"
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
                                     Text(
-                                        text = "تذكير صيام الإثنين والخميس والأيام البيض",
+                                        text = "تذكير صيام السنن",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "يذكّرك تلقائياً في الليلة السابقة بشعار علوي وأحد التسجيلات الصوتية الثلاثة المخصصة",
+                                        text = "تنبيه صوتي تلقائي ليلة الإثنين والخميس والأيام البيض",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -547,12 +587,12 @@ fun MonthlyTimetableScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
                                             text = tmr.bannerTitleAr,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
@@ -564,68 +604,110 @@ fun MonthlyTimetableScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                            Text(
-                                text = "معاينة تسجيلات تذكير الصيام (مع الشعار العلوي):",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
+                            HorizontalDivider(
+                                thickness = 0.6.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant
                             )
 
-                            Button(
-                                onClick = {
-                                    onPreviewFastingClip(
-                                        HijriFastingEngine.CLIP_WHITE_DAYS_ID,
-                                        "تذكير الليلة السابقة — صيام الأيام البيض (13 و14 و15 هـ)"
-                                    )
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ext.solidActionBg,
-                                    contentColor = ext.solidActionContent
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("preview_fasting_white_days_btn")
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("تذكير صيام الأيام البيض (صيام ثلاثة أيام من كل شهر)")
-                            }
+                            Text(
+                                text = "استماع سريع للتسجيلات:",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
 
+                            // 3 compact, uniform quick-listen buttons arranged neatly in one row
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Button(
+                                    onClick = {
+                                        onPreviewFastingClip(
+                                            HijriFastingEngine.CLIP_WHITE_DAYS_ID,
+                                            "تذكير صيام الأيام البيض (13 و14 و15 هـ)"
+                                        )
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ext.solidActionBg,
+                                        contentColor = ext.solidActionContent
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .testTag("preview_fasting_white_days_btn")
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "الأيام البيض",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.5.sp
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
                                 OutlinedButton(
                                     onClick = {
                                         onPreviewFastingClip(
                                             HijriFastingEngine.CLIP_MON_THU_HADITH_ID,
-                                            "تذكير الليلة السابقة — حديث صيام الإثنين والخميس"
+                                            "حديث صيام الإثنين والخميس"
                                         )
                                     },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .height(44.dp)
                                         .testTag("preview_fasting_mon_thu_1_btn")
                                 ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("حديث الإثنين والخميس", maxLines = 1)
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "حديث الصيام",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.5.sp
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
 
                                 OutlinedButton(
                                     onClick = {
                                         onPreviewFastingClip(
                                             HijriFastingEngine.CLIP_MON_THU_REMINDER_ID,
-                                            "تذكير الليلة السابقة — لا تنسَ صيام الإثنين والخميس"
+                                            "تذكير صيام الإثنين والخميس"
                                         )
                                     },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .height(44.dp)
                                         .testTag("preview_fasting_mon_thu_2_btn")
                                 ) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("تذكير الإثنين والخميس", maxLines = 1)
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "تذكير السنن",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.5.sp
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -635,7 +717,7 @@ fun MonthlyTimetableScreen(
                 // Section B: Upcoming Fasting Days Schedule (Mondays, Thursdays, White Days 13-14-15)
                 item(key = "upcoming_fasting_header") {
                     Text(
-                        text = "أقرب أيام الصيام القادمة (الإثنين والخميس والأيام البيض)",
+                        text = "أقرب أيام الصيام القادمة",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 4.dp, start = 4.dp)

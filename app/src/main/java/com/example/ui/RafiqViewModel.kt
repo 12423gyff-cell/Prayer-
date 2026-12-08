@@ -39,6 +39,7 @@ import com.example.domain.VoiceReminderPolicy
 import com.example.domain.formatDateKey
 import com.example.scheduler.DevicePermissionStatus
 import com.example.scheduler.PermissionStatusChecker
+import com.example.scheduler.VoiceReminderKeeperService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -374,6 +375,7 @@ class RafiqViewModel(
         VoiceReminderUiState(
             enabled = settings.voiceRemindersEnabled,
             screenUnlockEnabled = settings.voiceReminderScreenUnlockEnabled,
+            backgroundKeeperEnabled = settings.voiceReminderBackgroundKeeperEnabled,
             intervalMinutes = settings.voiceReminderIntervalMinutes,
             quietHoursEnabled = settings.voiceReminderQuietHoursEnabled,
             quietStartHour = settings.voiceReminderQuietStartHour,
@@ -460,7 +462,11 @@ class RafiqViewModel(
             voiceReminderRepo.refresh()
             val report = scheduler.rescheduleAll()
             _scheduledCount.value = report.scheduledCount
-            voiceReminderScheduler.reschedule()
+            voiceReminderScheduler.ensureActiveSchedule()
+            VoiceReminderKeeperService.syncWithSettings(
+                context = container.appContext,
+                settings = settingsRepo.getSettingsOnce()
+            )
         }
         startLightweightClockTicker()
     }
@@ -799,8 +805,9 @@ class RafiqViewModel(
         viewModelScope.launch {
             settingsRepo.setVoiceRemindersEnabled(enabled)
             val nextMs = voiceReminderScheduler.reschedule()
+            val settings = settingsRepo.getSettingsOnce()
+            VoiceReminderKeeperService.syncWithSettings(container.appContext, settings)
             if (enabled) {
-                val settings = settingsRepo.getSettingsOnce()
                 val tz = TimeZone.getTimeZone(settings.timeZoneId)
                 val formatted = if (nextMs > 0L) engine.formatTime(nextMs, tz, settings.use24HourFormat) else ""
                 _messages.tryEmit(
@@ -854,10 +861,38 @@ class RafiqViewModel(
     fun setVoiceReminderScreenUnlockEnabled(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepo.setVoiceReminderScreenUnlockEnabled(enabled)
-            _messages.tryEmit(
-                if (enabled) "تم تفعيل التذكير الذكي العفوي عند فتح قفل الشاشة"
-                else "تم إيقاف التذكير عند فتح قفل الشاشة"
+            VoiceReminderKeeperService.syncWithSettings(
+                context = container.appContext,
+                settings = settingsRepo.getSettingsOnce()
             )
+            _messages.tryEmit(
+                if (enabled) "تم تفعيل الصلاة على النبي ﷺ عند فتح شاشة القفل (بفاصل دقيقتين)"
+                else "تم إيقاف التذكير عند فتح شاشة القفل"
+            )
+        }
+    }
+
+    fun setVoiceReminderBackgroundKeeperEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setVoiceReminderBackgroundKeeperEnabled(enabled)
+            val updated = settingsRepo.getSettingsOnce()
+            VoiceReminderKeeperService.syncWithSettings(container.appContext, updated)
+            _messages.tryEmit(
+                if (enabled) "تم تفعيل الحارس الخلفي الخفيف لدقة التذكيرات وفتح شاشة القفل"
+                else "تم إيقاف الحارس الخلفي الخفيف"
+            )
+        }
+    }
+
+    fun completeOnboardingTour() {
+        viewModelScope.launch {
+            settingsRepo.setHasCompletedOnboardingTour(true)
+        }
+    }
+
+    fun resetOnboardingTour() {
+        viewModelScope.launch {
+            settingsRepo.setHasCompletedOnboardingTour(false)
         }
     }
 

@@ -45,9 +45,10 @@ class VoiceReminderReceiver : BroadcastReceiver() {
             screenInteractiveOverride = screenInteractiveOverride
         )
         if (!eval.allowed) {
-            if (eval.reason != VoiceGuardBlockReason.FEATURE_DISABLED) {
-                container.voiceReminderScheduler.reschedule(nowMillis)
-            }
+            container.voiceReminderScheduler.handleBlockedTrigger(
+                reason = eval.reason,
+                nowMillis = nowMillis
+            )
             return false
         }
 

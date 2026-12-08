@@ -59,6 +59,8 @@ data class UserSettings(
     val voiceReminderQuietStartHour: Int = 23,
     val voiceReminderQuietEndHour: Int = 5,
     val voiceReminderOnlyWhenScreenOn: Boolean = false,
+    val voiceReminderBackgroundKeeperEnabled: Boolean = true,
+    val hasCompletedOnboardingTour: Boolean = false,
     val lastPlayedVoiceClipId: String = ""
 )
 
@@ -108,6 +110,8 @@ class UserSettingsRepository(private val context: Context) {
         val VOICE_REMINDER_QUIET_START_HOUR = intPreferencesKey("voice_reminder_quiet_start_hour")
         val VOICE_REMINDER_QUIET_END_HOUR = intPreferencesKey("voice_reminder_quiet_end_hour")
         val VOICE_REMINDER_ONLY_WHEN_SCREEN_ON = booleanPreferencesKey("voice_reminder_only_when_screen_on")
+        val VOICE_REMINDER_BACKGROUND_KEEPER_ENABLED = booleanPreferencesKey("voice_reminder_background_keeper_enabled")
+        val HAS_COMPLETED_ONBOARDING_TOUR = booleanPreferencesKey("has_completed_onboarding_tour")
         val LAST_PLAYED_VOICE_CLIP_ID = stringPreferencesKey("last_played_voice_clip_id")
     }
 
@@ -168,6 +172,8 @@ class UserSettingsRepository(private val context: Context) {
             voiceReminderQuietStartHour = (prefs[Keys.VOICE_REMINDER_QUIET_START_HOUR] ?: 23).coerceIn(0, 23),
             voiceReminderQuietEndHour = (prefs[Keys.VOICE_REMINDER_QUIET_END_HOUR] ?: 5).coerceIn(0, 23),
             voiceReminderOnlyWhenScreenOn = prefs[Keys.VOICE_REMINDER_ONLY_WHEN_SCREEN_ON] ?: false,
+            voiceReminderBackgroundKeeperEnabled = prefs[Keys.VOICE_REMINDER_BACKGROUND_KEEPER_ENABLED] ?: true,
+            hasCompletedOnboardingTour = prefs[Keys.HAS_COMPLETED_ONBOARDING_TOUR] ?: false,
             lastPlayedVoiceClipId = prefs[Keys.LAST_PLAYED_VOICE_CLIP_ID].orEmpty()
         )
     }
@@ -366,6 +372,14 @@ class UserSettingsRepository(private val context: Context) {
 
     suspend fun setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn: Boolean) {
         context.rafiqDataStore.edit { it[Keys.VOICE_REMINDER_ONLY_WHEN_SCREEN_ON] = onlyWhenScreenOn }
+    }
+
+    suspend fun setVoiceReminderBackgroundKeeperEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.VOICE_REMINDER_BACKGROUND_KEEPER_ENABLED] = enabled }
+    }
+
+    suspend fun setHasCompletedOnboardingTour(completed: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING_TOUR] = completed }
     }
 
     suspend fun setLastPlayedVoiceClipId(clipId: String) {

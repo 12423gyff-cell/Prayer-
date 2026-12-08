@@ -60,7 +60,9 @@ import com.example.ui.components.EngravedCalligraphyText
 import com.example.ui.components.PrayerCategoryCircleBadge
 import com.example.ui.components.RafiqCard
 import com.example.ui.components.StatusPillBadge
+import com.example.ui.components.TourAnchorIds
 import com.example.ui.components.recordTypeArabicLabel
+import com.example.ui.components.tourAnchor
 import com.example.ui.theme.EngravedPrayerTitleStyle
 import com.example.ui.theme.EngravedSectionHeaderStyle
 import com.example.ui.theme.rafiqColors
@@ -124,6 +126,7 @@ fun PrayerLibraryScreen(
                     onValueChange = onSearchQueryChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .tourAnchor(TourAnchorIds.LIBRARY_SEARCH)
                         .testTag("library_search_input"),
                     placeholder = {
                         Text(

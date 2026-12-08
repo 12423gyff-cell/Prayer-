@@ -28,8 +28,6 @@ import java.util.concurrent.atomic.AtomicLong
 class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
 
     private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val isProcessing = AtomicBoolean(false)
-    private val lastBroadcastTimestampMs = AtomicLong(0L)
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
@@ -123,8 +121,10 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private val isProcessing = AtomicBoolean(false)
+        private val lastBroadcastTimestampMs = AtomicLong(0L)
         private const val MIN_BROADCAST_DEBOUNCE_MS = 3_000L
-        private const val UNLOCK_SETTLE_DELAY_MS = 1_200L
+        private const val UNLOCK_SETTLE_DELAY_MS = 650L
 
         fun registerDynamically(context: Context): ScreenUnlockVoiceReminderReceiver {
             val receiver = ScreenUnlockVoiceReminderReceiver()
