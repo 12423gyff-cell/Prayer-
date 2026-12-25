@@ -500,4 +500,84 @@ class PrayerDatabaseAndSchedulerRobolectricTest {
         val schedMs = (System.nanoTime() - startSchedNs) / 1_000_000L
         assertTrue("Full alarm rescheduling must complete under 2000ms (actual: ${schedMs}ms)", schedMs < 2_000L)
     }
+
+    @Test
+    fun `rolling 7-day alarm horizon schedules unique daily triggers for fard sunrise and 2 fridays for jumuah`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as RafiqApplication
+        app.container.prayerRepository.ensureSeededFromAssets()
+        app.container.settingsRepository.setSunriseReminderEnabled(true)
+        try {
+            val report = app.container.reminderScheduler.rescheduleAll()
+            val fajrItems = report.scheduledItems.filter { it.prayerId == "fard_fajr" }
+            val sunriseItems = report.scheduledItems.filter { it.prayerId == "sunrise" }
+            assertEquals("Fajr must schedule 7 rolling days ahead", 7, fajrItems.size)
+            assertEquals("Sunrise must schedule 7 rolling days ahead when enabled", 7, sunriseItems.size)
+            assertEquals("Every Fajr trigger must have a unique requestCode", 7, fajrItems.map { it.requestCode }.toSet().size)
+            assertEquals("Every Fajr trigger must have a unique dateKey", 7, fajrItems.map { it.dateKey }.toSet().size)
+        } finally {
+            app.container.settingsRepository.setSunriseReminderEnabled(false)
+        }
+
+        // Verify Jumuah returns 2 upcoming Fridays
+        val jumuah = app.container.prayerRepository.getPrayerWithStateOnce("fard_jumuah")!!
+        val tz = TimeZone.getTimeZone("Asia/Riyadh")
+        val wednesday = Calendar.getInstance(tz).apply { set(2026, Calendar.MARCH, 18, 10, 0, 0) }
+        val jumuahTriggers = ReminderRuleResolver.resolveUpcomingTriggers(
+            record = jumuah.record,
+            state = jumuah.userState.copy(isReminderEnabled = true),
+            nowMillis = wednesday.timeInMillis,
+            engine = app.container.prayerTimeEngine,
+            latitude = 21.4225,
+            longitude = 39.8262,
+            timeZone = tz,
+            method = CalculationMethod.UMM_AL_QURA,
+            madhhab = AsrMadhhab.STANDARD,
+            adjustments = PrayerMinuteAdjustments(),
+            use24Hour = true,
+            daysAhead = 7
+        )
+        assertEquals("Jumuah must pre-schedule 2 upcoming Fridays", 2, jumuahTriggers.size)
+        assertTrue(
+            "Both Jumuah triggers must fall on Friday",
+            jumuahTriggers.all {
+                Calendar.getInstance(tz).apply { timeInMillis = it.triggerTimeMillis }.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+            }
+        )
+
+        // Verify USER_UNLOCKED is supported in BootRescheduleReceiver
+        assertTrue(Intent.ACTION_USER_UNLOCKED in BootRescheduleReceiver.SUPPORTED_ACTIONS)
+    }
+
+    @Test
+    fun `permissions onboarding checklist state and xiaomi hyperos helpers persist and resolve safely`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as RafiqApplication
+        val settingsRepo = app.container.settingsRepository
+
+        assertFalse(settingsRepo.getSettingsOnce().hasCompletedPermissionsOnboarding)
+        settingsRepo.setManualPermissionStepConfirmed(
+            com.example.ui.screens.ManualPermissionStepIds.AUTOSTART,
+            true
+        )
+        settingsRepo.setManualPermissionStepConfirmed(
+            com.example.ui.screens.ManualPermissionStepIds.UNUSED_RESTRICTIONS,
+            true
+        )
+        settingsRepo.setHasCompletedPermissionsOnboarding(true)
+
+        val updated = settingsRepo.getSettingsOnce()
+        assertTrue(updated.hasCompletedPermissionsOnboarding)
+        assertTrue(com.example.ui.screens.ManualPermissionStepIds.AUTOSTART in updated.confirmedManualPermissionSteps)
+        assertTrue(com.example.ui.screens.ManualPermissionStepIds.UNUSED_RESTRICTIONS in updated.confirmedManualPermissionSteps)
+
+        assertTrue(com.example.scheduler.PermissionStatusChecker.isXiaomiDevice("Xiaomi"))
+        assertTrue(com.example.scheduler.PermissionStatusChecker.isXiaomiDevice("Redmi"))
+        assertTrue(com.example.scheduler.PermissionStatusChecker.isXiaomiDevice("POCO"))
+        assertFalse(com.example.scheduler.PermissionStatusChecker.isXiaomiDevice("Samsung"))
+
+        assertNotNull(com.example.scheduler.PermissionStatusChecker.batterySaverForAppIntent(context))
+        assertNotNull(com.example.scheduler.PermissionStatusChecker.oemPopupAndLockScreenIntent(context))
+        assertNotNull(com.example.scheduler.PermissionStatusChecker.unusedAppRestrictionsIntent(context))
+    }
 }

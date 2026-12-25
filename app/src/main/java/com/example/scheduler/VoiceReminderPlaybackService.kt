@@ -284,7 +284,7 @@ class VoiceReminderPlaybackService : Service() {
             }
         }
 
-        fun startVoiceReminder(
+        suspend fun startVoiceReminderSuspending(
             context: Context,
             isManualTest: Boolean = false,
             isScreenUnlock: Boolean = false
@@ -302,34 +302,48 @@ class VoiceReminderPlaybackService : Service() {
                 return
             }
 
-            fallbackScope.launch {
-                val preClip = container?.voiceReminderScheduler?.selectContextualClipForMoment(
+            val preClip = runCatching {
+                container?.voiceReminderScheduler?.selectContextualClipForMoment(
                     isScreenUnlock = isScreenUnlock
                 )
-                val intent = Intent(context, VoiceReminderPlaybackService::class.java).apply {
-                    action = ACTION_PLAY_VOICE_REMINDER
-                    putExtra(EXTRA_IS_MANUAL_TEST, isManualTest)
-                    putExtra(EXTRA_IS_SCREEN_UNLOCK, isScreenUnlock)
-                    if (preClip != null) {
-                        putExtra(EXTRA_CLIP_ID, preClip.id)
-                        putExtra(EXTRA_CLIP_TITLE, preClip.titleAr)
-                        putExtra(EXTRA_CATEGORY_LABEL, preClip.timeContext.labelAr)
-                        putExtra(EXTRA_CLIP_DURATION_MS, preClip.durationMs)
-                    }
+            }.getOrNull()
+            val intent = Intent(context, VoiceReminderPlaybackService::class.java).apply {
+                action = ACTION_PLAY_VOICE_REMINDER
+                putExtra(EXTRA_IS_MANUAL_TEST, isManualTest)
+                putExtra(EXTRA_IS_SCREEN_UNLOCK, isScreenUnlock)
+                if (preClip != null) {
+                    putExtra(EXTRA_CLIP_ID, preClip.id)
+                    putExtra(EXTRA_CLIP_TITLE, preClip.titleAr)
+                    putExtra(EXTRA_CATEGORY_LABEL, preClip.timeContext.labelAr)
+                    putExtra(EXTRA_CLIP_DURATION_MS, preClip.durationMs)
                 }
-                val fgsStarted = runCatching {
-                    ContextCompat.startForegroundService(context, intent)
-                    true
-                }.getOrDefault(false)
+            }
+            val fgsStarted = runCatching {
+                ContextCompat.startForegroundService(context, intent)
+                true
+            }.getOrDefault(false)
 
-                if (!fgsStarted && container != null) {
-                    runInProcessFallback(
-                        context = context.applicationContext,
-                        container = container,
-                        isManualTest = isManualTest,
-                        isScreenUnlock = isScreenUnlock
-                    )
-                }
+            if (!fgsStarted && container != null) {
+                runInProcessFallback(
+                    context = context.applicationContext,
+                    container = container,
+                    isManualTest = isManualTest,
+                    isScreenUnlock = isScreenUnlock
+                )
+            }
+        }
+
+        fun startVoiceReminder(
+            context: Context,
+            isManualTest: Boolean = false,
+            isScreenUnlock: Boolean = false
+        ) {
+            fallbackScope.launch {
+                startVoiceReminderSuspending(
+                    context = context.applicationContext,
+                    isManualTest = isManualTest,
+                    isScreenUnlock = isScreenUnlock
+                )
             }
         }
     }

@@ -110,6 +110,7 @@ class VoiceReminderKeeperService : Service() {
                         return@launch
                     }
                     val now = System.currentTimeMillis()
+                    container.reminderScheduler.ensureRollingSchedule(now)
                     val scheduled = container.voiceReminderScheduler.nextTriggerMillis.value
                     if (scheduled in 1L..now) {
                         val ready = container.voiceReminderScheduler.evaluatePlaybackReadiness(
@@ -117,7 +118,7 @@ class VoiceReminderKeeperService : Service() {
                             isManualTest = false
                         )
                         if (ready.allowed) {
-                            VoiceReminderPlaybackService.startVoiceReminder(
+                            VoiceReminderPlaybackService.startVoiceReminderSuspending(
                                 context = applicationContext,
                                 isManualTest = false,
                                 isScreenUnlock = false

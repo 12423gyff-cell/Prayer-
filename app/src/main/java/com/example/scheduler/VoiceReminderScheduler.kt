@@ -498,7 +498,7 @@ class VoiceReminderScheduler(
                 return@withContext 0L
             }
             val scheduled = _nextTriggerMillis.value
-            val maxReasonableHorizon = nowMillis + (settings.voiceReminderIntervalMinutes + 60) * 60_000L
+            val maxReasonableHorizon = nowMillis + (settings.voiceReminderIntervalMinutes + 14 * 60) * 60_000L
             if (scheduled > nowMillis + 2_000L && scheduled <= maxReasonableHorizon) {
                 val existingPi = buildAlarmPendingIntentOrNull()
                 if (existingPi == null) {

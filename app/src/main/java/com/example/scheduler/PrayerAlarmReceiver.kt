@@ -98,17 +98,43 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             isFard || currentState?.isFardDaily == true || prayerId == "fard_jumuah"
         )
 
-        // 4. Delegate uninterrupted 3-stage playback (Announcement -> Adhan -> Dua) to mediaPlayback ForegroundService
-        PrayerAlertForegroundService.startAlert(
-            context = context,
-            prayerId = prayerId,
-            prayerName = prayerName,
-            isFard = effectiveIsFard,
-            formattedTime = formattedTime,
-            subtitle = subtitle,
-            dateKey = dateKey,
-            isTestAlarm = isTestAlarm
-        )
+        // 4. Immediately extend/renew the 7-day rolling schedule BEFORE/EVEN IF foreground service fails
+        if (!isTestAlarm) {
+            runCatching {
+                container.reminderScheduler.rescheduleAll(nowMillis + 10_000L)
+            }
+            AlarmWatchdogWorker.schedulePeriodic(context.applicationContext)
+        }
+
+        // 5. Delegate uninterrupted 3-stage playback (Announcement -> Adhan -> Dua) to mediaPlayback ForegroundService
+        val fgsStarted = runCatching {
+            PrayerAlertForegroundService.startAlert(
+                context = context,
+                prayerId = prayerId,
+                prayerName = prayerName,
+                isFard = effectiveIsFard,
+                formattedTime = formattedTime,
+                subtitle = subtitle,
+                dateKey = dateKey,
+                isTestAlarm = isTestAlarm
+            )
+            true
+        }.getOrDefault(false)
+
+        if (!fgsStarted) {
+            val notifId = container.notificationHelper.notificationIdFor(prayerId, isTestAlarm)
+            val fallback = container.notificationHelper.buildPrayerNotification(
+                prayerId = prayerId,
+                prayerName = prayerName,
+                isFard = effectiveIsFard,
+                formattedTime = formattedTime,
+                subtitle = subtitle,
+                customAudioPlaying = false,
+                notificationId = notifId,
+                isTestAlarm = isTestAlarm
+            )
+            container.notificationHelper.showBuiltNotification(notifId, fallback)
+        }
         return true
     }
 }

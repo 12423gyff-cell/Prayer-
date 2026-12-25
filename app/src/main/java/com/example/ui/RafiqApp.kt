@@ -20,8 +20,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +74,7 @@ import com.example.ui.components.RafiqBotanicalWatermarkBackground
 import com.example.ui.components.TourAnchorIds
 import com.example.ui.components.TourAnchorRegistry
 import com.example.ui.components.tourAnchor
+import com.example.ui.screens.PermissionsActivationScreen
 import com.example.ui.screens.SettingsSubPage
 
 object RafiqRoutes {
@@ -81,6 +84,7 @@ object RafiqRoutes {
     const val SETTINGS = "settings"
     const val QIBLA_COMPASS = "qibla_compass"
     const val MONTHLY_TIMETABLE = "monthly_timetable"
+    const val FASTING_SETTINGS = "fasting_settings"
     const val PRAYER_DETAIL = "prayer_detail/{prayerId}"
 
     fun prayerDetail(prayerId: String) = "prayer_detail/$prayerId"
@@ -105,7 +109,11 @@ private val BOTTOM_NAV_ITEMS = listOf(
 fun RafiqApp(
     viewModel: RafiqViewModel,
     initialPrayerId: String? = null,
-    onConsumeInitialPrayerId: () -> Unit = {}
+    initialRoute: String? = null,
+    openMonthWheelInitially: Boolean = false,
+    onConsumeInitialPrayerId: () -> Unit = {},
+    onConsumeInitialRoute: () -> Unit = {},
+    onConsumeMonthWheelTrigger: () -> Unit = {}
 ) {
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
@@ -120,7 +128,14 @@ fun RafiqApp(
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
-    var showWelcomeIntro by rememberSaveable { mutableStateOf(initialPrayerId.isNullOrBlank()) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    var showWelcomeIntro by rememberSaveable {
+        mutableStateOf(initialPrayerId.isNullOrBlank() && initialRoute.isNullOrBlank() && !openMonthWheelInitially)
+    }
+    var showHijriMonthWheelSheet by rememberSaveable { mutableStateOf(false) }
+    var showPermissionsOnboarding by rememberSaveable { mutableStateOf(false) }
+    var showPermissionsFromSettings by rememberSaveable { mutableStateOf(false) }
+    var hasAutoPromptedPermissionsThisSession by rememberSaveable { mutableStateOf(false) }
     var isTourActive by rememberSaveable { mutableStateOf(false) }
     var tourStepIndex by rememberSaveable { mutableIntStateOf(0) }
     var tourForcedSettingsSubPage by remember { mutableStateOf<SettingsSubPage?>(null) }
@@ -133,14 +148,53 @@ fun RafiqApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.undoEvents.collect { evt ->
+            val result = snackbarHostState.showSnackbar(
+                message = evt.message,
+                actionLabel = evt.actionLabel,
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                evt.onUndo()
+            }
+        }
+    }
+
     LaunchedEffect(initialPrayerId) {
         if (!initialPrayerId.isNullOrBlank()) {
             showWelcomeIntro = false
+            showPermissionsOnboarding = false
+            showPermissionsFromSettings = false
             isTourActive = false
             navController.navigate(RafiqRoutes.prayerDetail(initialPrayerId)) {
                 launchSingleTop = true
             }
             onConsumeInitialPrayerId()
+        }
+    }
+
+    LaunchedEffect(initialRoute) {
+        if (!initialRoute.isNullOrBlank()) {
+            showWelcomeIntro = false
+            showPermissionsOnboarding = false
+            showPermissionsFromSettings = false
+            isTourActive = false
+            navController.navigate(initialRoute) {
+                launchSingleTop = true
+            }
+            onConsumeInitialRoute()
+        }
+    }
+
+    LaunchedEffect(openMonthWheelInitially) {
+        if (openMonthWheelInitially) {
+            showWelcomeIntro = false
+            showPermissionsOnboarding = false
+            showPermissionsFromSettings = false
+            isTourActive = false
+            showHijriMonthWheelSheet = true
+            onConsumeMonthWheelTrigger()
         }
     }
 
@@ -160,12 +214,24 @@ fun RafiqApp(
         }
     }
 
-    // Automatically launch the 12-step guided tour once the first-launch welcome intro finishes
-    LaunchedEffect(showWelcomeIntro, settings.hasCompletedOnboardingTour) {
-        if (!showWelcomeIntro &&
+    // Sequence on first launch:
+    // 1) Welcome Intro -> 2) Permissions Activation Checklist -> 3) 12-Step Guided Tour
+    LaunchedEffect(
+        showWelcomeIntro,
+        showPermissionsOnboarding,
+        showPermissionsFromSettings,
+        settings.hasCompletedPermissionsOnboarding,
+        settings.hasCompletedOnboardingTour
+    ) {
+        if (showWelcomeIntro || showPermissionsOnboarding || showPermissionsFromSettings) return@LaunchedEffect
+        if (!initialPrayerId.isNullOrBlank()) return@LaunchedEffect
+
+        if (!settings.hasCompletedPermissionsOnboarding && !hasAutoPromptedPermissionsThisSession) {
+            hasAutoPromptedPermissionsThisSession = true
+            showPermissionsOnboarding = true
+        } else if (settings.hasCompletedPermissionsOnboarding &&
             !settings.hasCompletedOnboardingTour &&
-            !hasAutoPromptedTourThisSession &&
-            initialPrayerId.isNullOrBlank()
+            !hasAutoPromptedTourThisSession
         ) {
             hasAutoPromptedTourThisSession = true
             tourStepIndex = 0
@@ -352,6 +418,10 @@ fun RafiqApp(
                                 isTourActive = true
                                 navigateTopLevel(RafiqRoutes.HOME)
                             },
+                            onOpenPermissionsChecklist = {
+                                viewModel.refreshPermissionStatus()
+                                showPermissionsFromSettings = true
+                            },
                             onRefreshPermissions = viewModel::refreshPermissionStatus,
                             onRescheduleNow = viewModel::refreshPermissionsAndReschedule,
                             onScheduleLiveTestAlarm = viewModel::scheduleLiveTestAlarm,
@@ -371,7 +441,36 @@ fun RafiqApp(
                             onOpenMonthlyTimetable = {
                                 navController.navigate(RafiqRoutes.MONTHLY_TIMETABLE)
                             },
+                            onOpenFastingSettings = {
+                                navController.navigate(RafiqRoutes.FASTING_SETTINGS)
+                            },
+                            onOpenWidgetStudio = {
+                                val studioIntent = android.content.Intent(
+                                    appContext,
+                                    com.example.widget.WidgetConfigActivity::class.java
+                                )
+                                appContext.startActivity(studioIntent)
+                            },
                             forcedSubPage = tourForcedSettingsSubPage
+                        )
+                    }
+
+                    composable(RafiqRoutes.FASTING_SETTINGS) {
+                        com.example.ui.screens.FastingReminderSettingsScreen(
+                            settings = settings,
+                            onSetFastingRemindersEnabled = viewModel::setFastingRemindersEnabled,
+                            onSetMonThuEnabled = viewModel::setFastingMonThuEnabled,
+                            onSetWhiteDaysEnabled = viewModel::setFastingWhiteDaysEnabled,
+                            onSetSeasonalEnabled = viewModel::setFastingSeasonalEnabled,
+                            onSetTriggerMode = viewModel::setFastingTriggerMode,
+                            onSetTriggerOffsetMinutes = viewModel::setFastingTriggerOffsetMinutes,
+                            onSetCustomTime = viewModel::setFastingCustomTime,
+                            onSetSuhoorLeadMinutes = viewModel::setSuhoorLeadMinutesBeforeFajr,
+                            onSetPlayVoiceWithNotification = viewModel::setPlayFastingVoiceWithNotification,
+                            onSetHijriAdjustment = viewModel::setHijriAdjustment,
+                            onPreviewFastingClip = viewModel::previewFastingVoiceClip,
+                            onSendTestNotification = viewModel::sendTestFastingNotification,
+                            onNavigateBack = { navController.popBackStack() }
                         )
                     }
 
@@ -429,6 +528,39 @@ fun RafiqApp(
                         showWelcomeIntro = false
                     }
                 )
+            } else if (showPermissionsOnboarding || showPermissionsFromSettings) {
+                val fromOnboarding = showPermissionsOnboarding
+                PermissionsActivationScreen(
+                    permissionStatus = permissionStatus,
+                    confirmedManualSteps = settings.confirmedManualPermissionSteps,
+                    isOnboardingFlow = fromOnboarding,
+                    darkTheme = settings.darkThemeEnabled,
+                    onRefreshPermissions = viewModel::refreshPermissionStatus,
+                    onToggleManualStepConfirmed = viewModel::setManualPermissionStepConfirmed,
+                    onContinue = {
+                        viewModel.completePermissionsOnboarding()
+                        showPermissionsOnboarding = false
+                        showPermissionsFromSettings = false
+                        if (fromOnboarding && !settings.hasCompletedOnboardingTour) {
+                            hasAutoPromptedTourThisSession = true
+                            tourStepIndex = 0
+                            isTourActive = true
+                        }
+                    },
+                    onSkip = {
+                        if (fromOnboarding) {
+                            viewModel.completePermissionsOnboarding()
+                            showPermissionsOnboarding = false
+                            if (!settings.hasCompletedOnboardingTour) {
+                                hasAutoPromptedTourThisSession = true
+                                tourStepIndex = 0
+                                isTourActive = true
+                            }
+                        } else {
+                            showPermissionsFromSettings = false
+                        }
+                    }
+                )
             } else if (isTourActive) {
                 AppTourOverlay(
                     currentStepIndex = tourStepIndex,
@@ -450,6 +582,17 @@ fun RafiqApp(
                         isTourActive = false
                         viewModel.completeOnboardingTour()
                     }
+                )
+            }
+
+            if (showHijriMonthWheelSheet) {
+                com.example.ui.screens.HijriMonthWheelSheet(
+                    settings = settings,
+                    onPreviewFastingClip = viewModel::previewFastingVoiceClip,
+                    onOpenFastingSettings = {
+                        navController.navigate(RafiqRoutes.FASTING_SETTINGS) { launchSingleTop = true }
+                    },
+                    onDismiss = { showHijriMonthWheelSheet = false }
                 )
             }
         }

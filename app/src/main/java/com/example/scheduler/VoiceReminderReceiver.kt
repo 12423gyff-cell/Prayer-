@@ -52,7 +52,7 @@ class VoiceReminderReceiver : BroadcastReceiver() {
             return false
         }
 
-        VoiceReminderPlaybackService.startVoiceReminder(context, isManualTest = false)
+        VoiceReminderPlaybackService.startVoiceReminderSuspending(context, isManualTest = false)
         return true
     }
 

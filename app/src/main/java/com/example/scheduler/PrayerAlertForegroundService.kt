@@ -199,9 +199,11 @@ class PrayerAlertForegroundService : Service() {
             container.notificationHelper.showBuiltNotification(notificationId, fallbackNotification)
         }
 
-        // Reschedule subsequent occurrences for real alarms (skip rescheduling for test alarms)
+        // Safety net: ensure the 7-day rolling horizon stays healthy if service was invoked directly
         if (!isTestAlarm) {
-            container.reminderScheduler.rescheduleAll(nowMillis + 10_000L)
+            runCatching {
+                container.reminderScheduler.ensureRollingSchedule(nowMillis + 10_000L)
+            }
         }
         return audioStarted
     }

@@ -50,9 +50,13 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_SUNNAH_ID = "rafiq_sunnah_reminders"
         const val CHANNEL_VOICE_REMINDER_ID = "rafiq_voice_reminder_heads_up_v2"
         const val CHANNEL_KEEPER_ID = "rafiq_background_keeper_min"
+        const val CHANNEL_FASTING_ID = "rafiq_fasting_reminders"
+        const val CHANNEL_SUHOOR_ID = "rafiq_suhoor_alarm"
         const val VOICE_REMINDER_NOTIFICATION_ID = 88_420
         const val VOICE_REMINDER_FGS_NOTIFICATION_ID = 88_421
         const val VOICE_KEEPER_NOTIFICATION_ID = 88_430
+        const val FASTING_NOTIFICATION_ID = 88_450
+        const val SUHOOR_NOTIFICATION_ID = 88_451
         const val EXTRA_PRAYER_ID = "extra_prayer_id"
         const val EXTRA_PRAYER_NAME = "extra_prayer_name"
         const val EXTRA_IS_FARD = "extra_is_fard"
@@ -62,6 +66,8 @@ class NotificationHelper(private val context: Context) {
         const val EXTRA_DATE_KEY = "extra_date_key"
         const val EXTRA_IS_TEST_ALARM = "extra_is_test_alarm"
         const val EXTRA_MUEZZIN_NAME = "extra_muezzin_name"
+        const val EXTRA_OPEN_ROUTE = "extra_open_route"
+        const val EXTRA_OPEN_MONTH_WHEEL = "extra_open_month_wheel"
 
         private const val NOTIF_TEXT_CANVAS_WIDTH_PX = 580
     }
@@ -161,6 +167,31 @@ class NotificationHelper(private val context: Context) {
             lockscreenVisibility = Notification.VISIBILITY_SECRET
         }
 
+        val fastingChannel = NotificationChannel(
+            CHANNEL_FASTING_ID,
+            "تذكيرات الصيام المسنون",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "تنبيه مسائي في الليلة السابقة لصيام الإثنين والخميس والأيام البيض وعرفة وعاشوراء"
+            enableVibration(true)
+            enableLights(true)
+            setSound(null, null)
+            setShowBadge(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        val suhoorChannel = NotificationChannel(
+            CHANNEL_SUHOOR_ID,
+            "منبه السحور قبل الفجر",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "منبه السحور المفعّل عند نية الصيام قبل أذان الفجر"
+            enableVibration(true)
+            enableLights(true)
+            setShowBadge(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
         nm.createNotificationChannel(fardChannel)
         nm.createNotificationChannel(silentEntryChannel)
         nm.createNotificationChannel(iqamahChannel)
@@ -168,6 +199,8 @@ class NotificationHelper(private val context: Context) {
         nm.createNotificationChannel(sunnahChannel)
         nm.createNotificationChannel(voiceReminderChannel)
         nm.createNotificationChannel(keeperChannel)
+        nm.createNotificationChannel(fastingChannel)
+        nm.createNotificationChannel(suhoorChannel)
     }
 
     fun buildPrayerNotification(
@@ -583,6 +616,87 @@ class NotificationHelper(private val context: Context) {
         )
         showBuiltNotification(notificationId, notification)
         return notificationId
+    }
+
+    fun buildFastingReminderNotification(
+        titleAr: String,
+        hadithTextAr: String,
+        hijriDateAr: String,
+        suhoorPendingIntent: PendingIntent,
+        snoozePendingIntent: PendingIntent
+    ): Notification {
+        ensureChannels()
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_ROUTE, "monthly_timetable")
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            FASTING_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val fullBody = buildString {
+            append(hadithTextAr)
+            if (hijriDateAr.isNotBlank()) {
+                append("\n")
+                append("غداً: ")
+                append(hijriDateAr)
+            }
+        }
+        val emblem = loadRoundedEmblemBitmap(96)
+        return NotificationCompat.Builder(context, CHANNEL_FASTING_ID)
+            .setSmallIcon(R.drawable.ic_stat_rafiq)
+            .setColor(0xFF185A4E.toInt())
+            .setContentTitle(titleAr)
+            .setContentText(hadithTextAr)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(titleAr)
+                    .bigText(fullBody)
+                    .setSummaryText("رفيق الصلاة والسنن • تذكير الصيام")
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .addAction(0, "نويت الصيام — ذكّرني بالسحور", suhoorPendingIntent)
+            .addAction(0, "تأجيل ساعة", snoozePendingIntent)
+            .apply { if (emblem != null) setLargeIcon(emblem) }
+            .build()
+    }
+
+    fun buildSuhoorNotification(titleAr: String, subtitleAr: String): Notification {
+        ensureChannels()
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_ROUTE, "monthly_timetable")
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            SUHOOR_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val emblem = loadRoundedEmblemBitmap(96)
+        return NotificationCompat.Builder(context, CHANNEL_SUHOOR_ID)
+            .setSmallIcon(R.drawable.ic_stat_rafiq)
+            .setColor(0xFFC4A46B.toInt())
+            .setContentTitle(titleAr)
+            .setContentText(subtitleAr)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(titleAr)
+                    .bigText(subtitleAr)
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .apply { if (emblem != null) setLargeIcon(emblem) }
+            .build()
     }
 
     fun cancelNotification(notificationId: Int) {

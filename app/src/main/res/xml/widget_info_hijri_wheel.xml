@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="270dp"
+    android:minHeight="120dp"
+    android:minResizeWidth="220dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_hijri_fasting_wheel"
+    android:previewLayout="@layout/preview_widget_hijri_wheel"
+    android:previewImage="@drawable/bg_widget_preview_ivory"
+    android:configure="com.example.widget.WidgetConfigActivity"
+    android:widgetCategory="home_screen"
+    android:description="@string/widget_hijri_wheel_desc" />

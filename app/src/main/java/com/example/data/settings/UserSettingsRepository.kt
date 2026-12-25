@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.AsrMadhhab
 import com.example.domain.BuiltInCities
@@ -61,7 +62,19 @@ data class UserSettings(
     val voiceReminderOnlyWhenScreenOn: Boolean = false,
     val voiceReminderBackgroundKeeperEnabled: Boolean = true,
     val hasCompletedOnboardingTour: Boolean = false,
-    val lastPlayedVoiceClipId: String = ""
+    val hasCompletedPermissionsOnboarding: Boolean = false,
+    val confirmedManualPermissionSteps: Set<String> = emptySet(),
+    val lastPlayedVoiceClipId: String = "",
+    val fastingRemindersEnabled: Boolean = true,
+    val fastingMonThuEnabled: Boolean = true,
+    val fastingWhiteDaysEnabled: Boolean = true,
+    val fastingSeasonalEnabled: Boolean = true,
+    val fastingTriggerMode: String = "AFTER_MAGHRIB",
+    val fastingTriggerOffsetMinutes: Int = 30,
+    val fastingCustomHour: Int = 20,
+    val fastingCustomMinute: Int = 30,
+    val suhoorLeadMinutesBeforeFajr: Int = 45,
+    val playFastingVoiceWithNotification: Boolean = true
 )
 
 class UserSettingsRepository(private val context: Context) {
@@ -112,7 +125,19 @@ class UserSettingsRepository(private val context: Context) {
         val VOICE_REMINDER_ONLY_WHEN_SCREEN_ON = booleanPreferencesKey("voice_reminder_only_when_screen_on")
         val VOICE_REMINDER_BACKGROUND_KEEPER_ENABLED = booleanPreferencesKey("voice_reminder_background_keeper_enabled")
         val HAS_COMPLETED_ONBOARDING_TOUR = booleanPreferencesKey("has_completed_onboarding_tour")
+        val HAS_COMPLETED_PERMISSIONS_ONBOARDING = booleanPreferencesKey("has_completed_permissions_onboarding")
+        val CONFIRMED_MANUAL_PERMISSION_STEPS = stringSetPreferencesKey("confirmed_manual_permission_steps")
         val LAST_PLAYED_VOICE_CLIP_ID = stringPreferencesKey("last_played_voice_clip_id")
+        val FASTING_REMINDERS_ENABLED = booleanPreferencesKey("fasting_reminders_enabled")
+        val FASTING_MON_THU_ENABLED = booleanPreferencesKey("fasting_mon_thu_enabled")
+        val FASTING_WHITE_DAYS_ENABLED = booleanPreferencesKey("fasting_white_days_enabled")
+        val FASTING_SEASONAL_ENABLED = booleanPreferencesKey("fasting_seasonal_enabled")
+        val FASTING_TRIGGER_MODE = stringPreferencesKey("fasting_trigger_mode")
+        val FASTING_TRIGGER_OFFSET_MINUTES = intPreferencesKey("fasting_trigger_offset_minutes")
+        val FASTING_CUSTOM_HOUR = intPreferencesKey("fasting_custom_hour")
+        val FASTING_CUSTOM_MINUTE = intPreferencesKey("fasting_custom_minute")
+        val SUHOOR_LEAD_MINUTES = intPreferencesKey("suhoor_lead_minutes")
+        val FASTING_PLAY_VOICE = booleanPreferencesKey("fasting_play_voice")
     }
 
     val settingsFlow: Flow<UserSettings> = context.rafiqDataStore.data.map { prefs ->
@@ -174,7 +199,19 @@ class UserSettingsRepository(private val context: Context) {
             voiceReminderOnlyWhenScreenOn = prefs[Keys.VOICE_REMINDER_ONLY_WHEN_SCREEN_ON] ?: false,
             voiceReminderBackgroundKeeperEnabled = prefs[Keys.VOICE_REMINDER_BACKGROUND_KEEPER_ENABLED] ?: true,
             hasCompletedOnboardingTour = prefs[Keys.HAS_COMPLETED_ONBOARDING_TOUR] ?: false,
-            lastPlayedVoiceClipId = prefs[Keys.LAST_PLAYED_VOICE_CLIP_ID].orEmpty()
+            hasCompletedPermissionsOnboarding = prefs[Keys.HAS_COMPLETED_PERMISSIONS_ONBOARDING] ?: false,
+            confirmedManualPermissionSteps = prefs[Keys.CONFIRMED_MANUAL_PERMISSION_STEPS].orEmpty(),
+            lastPlayedVoiceClipId = prefs[Keys.LAST_PLAYED_VOICE_CLIP_ID].orEmpty(),
+            fastingRemindersEnabled = prefs[Keys.FASTING_REMINDERS_ENABLED] ?: true,
+            fastingMonThuEnabled = prefs[Keys.FASTING_MON_THU_ENABLED] ?: true,
+            fastingWhiteDaysEnabled = prefs[Keys.FASTING_WHITE_DAYS_ENABLED] ?: true,
+            fastingSeasonalEnabled = prefs[Keys.FASTING_SEASONAL_ENABLED] ?: true,
+            fastingTriggerMode = prefs[Keys.FASTING_TRIGGER_MODE] ?: "AFTER_MAGHRIB",
+            fastingTriggerOffsetMinutes = (prefs[Keys.FASTING_TRIGGER_OFFSET_MINUTES] ?: 30).coerceIn(5, 180),
+            fastingCustomHour = (prefs[Keys.FASTING_CUSTOM_HOUR] ?: 20).coerceIn(17, 23),
+            fastingCustomMinute = (prefs[Keys.FASTING_CUSTOM_MINUTE] ?: 30).coerceIn(0, 59),
+            suhoorLeadMinutesBeforeFajr = (prefs[Keys.SUHOOR_LEAD_MINUTES] ?: 45).coerceIn(15, 120),
+            playFastingVoiceWithNotification = prefs[Keys.FASTING_PLAY_VOICE] ?: true
         )
     }
 
@@ -382,7 +419,59 @@ class UserSettingsRepository(private val context: Context) {
         context.rafiqDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING_TOUR] = completed }
     }
 
+    suspend fun setHasCompletedPermissionsOnboarding(completed: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.HAS_COMPLETED_PERMISSIONS_ONBOARDING] = completed }
+    }
+
+    suspend fun setManualPermissionStepConfirmed(stepId: String, confirmed: Boolean) {
+        context.rafiqDataStore.edit { prefs ->
+            val current = prefs[Keys.CONFIRMED_MANUAL_PERMISSION_STEPS].orEmpty().toMutableSet()
+            if (confirmed) current.add(stepId) else current.remove(stepId)
+            prefs[Keys.CONFIRMED_MANUAL_PERMISSION_STEPS] = current
+        }
+    }
+
     suspend fun setLastPlayedVoiceClipId(clipId: String) {
         context.rafiqDataStore.edit { it[Keys.LAST_PLAYED_VOICE_CLIP_ID] = clipId }
+    }
+
+    suspend fun setFastingRemindersEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.FASTING_REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setFastingMonThuEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.FASTING_MON_THU_ENABLED] = enabled }
+    }
+
+    suspend fun setFastingWhiteDaysEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.FASTING_WHITE_DAYS_ENABLED] = enabled }
+    }
+
+    suspend fun setFastingSeasonalEnabled(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.FASTING_SEASONAL_ENABLED] = enabled }
+    }
+
+    suspend fun setFastingTriggerMode(mode: String) {
+        val safe = if (mode in setOf("AFTER_MAGHRIB", "AFTER_ISHA", "CUSTOM_HOUR")) mode else "AFTER_MAGHRIB"
+        context.rafiqDataStore.edit { it[Keys.FASTING_TRIGGER_MODE] = safe }
+    }
+
+    suspend fun setFastingTriggerOffsetMinutes(minutes: Int) {
+        context.rafiqDataStore.edit { it[Keys.FASTING_TRIGGER_OFFSET_MINUTES] = minutes.coerceIn(5, 180) }
+    }
+
+    suspend fun setFastingCustomTime(hour: Int, minute: Int) {
+        context.rafiqDataStore.edit { prefs ->
+            prefs[Keys.FASTING_CUSTOM_HOUR] = hour.coerceIn(17, 23)
+            prefs[Keys.FASTING_CUSTOM_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setSuhoorLeadMinutesBeforeFajr(minutes: Int) {
+        context.rafiqDataStore.edit { it[Keys.SUHOOR_LEAD_MINUTES] = minutes.coerceIn(15, 120) }
+    }
+
+    suspend fun setPlayFastingVoiceWithNotification(enabled: Boolean) {
+        context.rafiqDataStore.edit { it[Keys.FASTING_PLAY_VOICE] = enabled }
     }
 }

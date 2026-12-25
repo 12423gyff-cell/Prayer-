@@ -26,6 +26,9 @@ class BootRescheduleReceiver : BroadcastReceiver() {
                 app.container.prayerRepository.ensureSeededFromAssets()
                 app.container.reminderScheduler.rescheduleAll()
                 app.container.voiceReminderScheduler.reschedule()
+                app.container.fastingReminderScheduler.rescheduleNextFastingReminder()
+                com.example.widget.WidgetUpdateHelper.updateAllWidgets(context.applicationContext)
+                AlarmWatchdogWorker.schedulePeriodic(context.applicationContext)
                 val settings = app.container.settingsRepository.getSettingsOnce()
                 VoiceReminderKeeperService.syncWithSettings(context.applicationContext, settings)
             } finally {
@@ -38,6 +41,7 @@ class BootRescheduleReceiver : BroadcastReceiver() {
         val SUPPORTED_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_LOCKED_BOOT_COMPLETED,
+            Intent.ACTION_USER_UNLOCKED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,

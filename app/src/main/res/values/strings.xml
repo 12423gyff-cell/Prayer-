@@ -40,4 +40,9 @@
     <string name="cd_more_options">خيارات إضافية</string>
     <string name="cd_location_pin">الموقع الحالي</string>
     <string name="cd_alert_bell">جرس تنبيه الصلاة</string>
+    <string name="widget_hijri_wheel_desc">التاريخ الهجري والساعة وبكرة الصيام المسنون التفاعلية</string>
+    <string name="widget_prayer_times_desc">الصلاة القادمة ومواقيت الفروض الخمسة اليومية</string>
+    <string name="widget_qibla_desc">اتجاه وزاوية القبلة الدقيقة حسب موقعك</string>
+    <string name="widget_dhikr_audio_desc">الذكر اليومي والصلاة على النبي ﷺ مع تشغيل صوتي مباشر</string>
+    <string name="widget_hijri_milestone_desc">عداد الأيام المتبقية لأقرب موسم هجري</string>
 </resources>

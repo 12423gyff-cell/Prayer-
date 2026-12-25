@@ -18,18 +18,28 @@ class MainActivity : ComponentActivity() {
     }
 
     private val deepLinkPrayerId = mutableStateOf<String?>(null)
+    private val deepLinkRoute = mutableStateOf<String?>(null)
+    private val openMonthWheelTrigger = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        deepLinkPrayerId.value = intent?.getStringExtra(NotificationHelper.EXTRA_PRAYER_ID)
+        consumeIntentExtras(intent)
 
         setContent {
             RafiqApp(
                 viewModel = viewModel,
                 initialPrayerId = deepLinkPrayerId.value,
+                initialRoute = deepLinkRoute.value,
+                openMonthWheelInitially = openMonthWheelTrigger.value,
                 onConsumeInitialPrayerId = {
                     deepLinkPrayerId.value = null
+                },
+                onConsumeInitialRoute = {
+                    deepLinkRoute.value = null
+                },
+                onConsumeMonthWheelTrigger = {
+                    openMonthWheelTrigger.value = false
                 }
             )
         }
@@ -38,7 +48,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        deepLinkPrayerId.value = intent.getStringExtra(NotificationHelper.EXTRA_PRAYER_ID)
+        consumeIntentExtras(intent)
+    }
+
+    private fun consumeIntentExtras(intent: Intent?) {
+        deepLinkPrayerId.value = intent?.getStringExtra(NotificationHelper.EXTRA_PRAYER_ID)
+        deepLinkRoute.value = intent?.getStringExtra(NotificationHelper.EXTRA_OPEN_ROUTE)
+        if (intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_MONTH_WHEEL, false) == true) {
+            openMonthWheelTrigger.value = true
+        }
     }
 
     override fun onResume() {

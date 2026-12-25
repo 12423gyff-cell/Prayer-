@@ -46,6 +46,13 @@ class AppContainer(context: Context) {
     )
     val screenUnlockReceiver: ScreenUnlockVoiceReminderReceiver =
         ScreenUnlockVoiceReminderReceiver.registerDynamically(appContext)
+    val fastingReminderScheduler: com.example.scheduler.FastingReminderScheduler =
+        com.example.scheduler.FastingReminderScheduler(
+            context = appContext,
+            settingsRepository = settingsRepository,
+            engine = prayerTimeEngine,
+            notificationHelper = notificationHelper
+        )
 }
 
 class RafiqApplication : Application() {
@@ -65,6 +72,9 @@ class RafiqApplication : Application() {
             container.voiceReminderRepository.refresh()
             container.reminderScheduler.rescheduleAll()
             container.voiceReminderScheduler.ensureActiveSchedule()
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+            com.example.widget.WidgetUpdateHelper.updateAllWidgets(this@RafiqApplication)
+            com.example.scheduler.AlarmWatchdogWorker.schedulePeriodic(this@RafiqApplication)
             val settings = container.settingsRepository.getSettingsOnce()
             com.example.scheduler.VoiceReminderKeeperService.syncWithSettings(this@RafiqApplication, settings)
         }

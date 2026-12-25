@@ -127,6 +127,12 @@ data class MyListUiState(
     val activeReminderCount: Int = 0
 )
 
+data class UndoBannerEvent(
+    val message: String,
+    val actionLabel: String = "تراجع",
+    val onUndo: () -> Unit
+)
+
 private data class ComputedSchedules(
     val dateKey: String,
     val today: DailyPrayerSchedule,
@@ -157,9 +163,11 @@ class RafiqViewModel(
     private val _permissionStatus = MutableStateFlow(PermissionStatusChecker.check(container.appContext))
     private val _scheduledCount = MutableStateFlow(0)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _undoEvents = MutableSharedFlow<UndoBannerEvent>(extraBufferCapacity = 8)
     private var lastTriggeredIqamahDedupKey: String = ""
 
     val messages: SharedFlow<String> = _messages.asSharedFlow()
+    val undoEvents: SharedFlow<UndoBannerEvent> = _undoEvents.asSharedFlow()
     val permissionStatus: StateFlow<DevicePermissionStatus> = _permissionStatus.asStateFlow()
     val scheduledCount: StateFlow<Int> = _scheduledCount.asStateFlow()
     val audioManifest: StateFlow<AudioManifestState> = audioManifestRepo.manifestState
@@ -536,22 +544,79 @@ class RafiqViewModel(
 
     fun toggleFardReminder(prayerId: String, enabled: Boolean) {
         viewModelScope.launch {
+            val existing = prayerRepo.getPrayerWithStateOnce(prayerId)
             prayerRepo.setReminderEnabled(prayerId, enabled)
             rescheduleInternal()
+            val label = existing?.record?.name ?: "الصلاة"
+            if (!enabled) {
+                _undoEvents.tryEmit(
+                    UndoBannerEvent(
+                        message = "تم إيقاف تنبيه $label مؤقتاً",
+                        onUndo = { setReminderEnabled(prayerId, true) }
+                    )
+                )
+            } else {
+                _messages.tryEmit("تم تفعيل تنبيه $label وتحديث الجدولة")
+            }
         }
     }
 
     fun setInMyList(prayerId: String, inList: Boolean) {
+        if (!inList) {
+            removeFromMyListWithUndo(prayerId)
+            return
+        }
         viewModelScope.launch {
-            prayerRepo.setInMyList(prayerId, inList)
+            val existing = prayerRepo.getPrayerWithStateOnce(prayerId)
+            prayerRepo.setInMyList(prayerId, true)
             rescheduleInternal()
+            val label = existing?.record?.name ?: "الصلاة"
+            _messages.tryEmit("تمت إضافة $label إلى قائمتي")
+        }
+    }
+
+    fun removeFromMyListWithUndo(prayerId: String) {
+        viewModelScope.launch {
+            val existing = prayerRepo.getPrayerWithStateOnce(prayerId) ?: return@launch
+            val wasReminderEnabled = existing.isReminderEnabled
+            val wasInMyList = existing.isInMyList
+            prayerRepo.setInMyList(prayerId, false)
+            rescheduleInternal()
+            if (wasInMyList) {
+                _undoEvents.tryEmit(
+                    UndoBannerEvent(
+                        message = "تمت إزالة ${existing.record.name} من قائمتي",
+                        onUndo = {
+                            viewModelScope.launch {
+                                prayerRepo.setInMyList(prayerId, true)
+                                if (wasReminderEnabled) {
+                                    prayerRepo.setReminderEnabled(prayerId, true)
+                                }
+                                rescheduleInternal()
+                            }
+                        }
+                    )
+                )
+            }
         }
     }
 
     fun setReminderEnabled(prayerId: String, enabled: Boolean) {
         viewModelScope.launch {
+            val existing = prayerRepo.getPrayerWithStateOnce(prayerId)
             prayerRepo.setReminderEnabled(prayerId, enabled)
             rescheduleInternal()
+            val label = existing?.record?.name ?: "الصلاة"
+            if (!enabled) {
+                _undoEvents.tryEmit(
+                    UndoBannerEvent(
+                        message = "تم إيقاف تنبيه $label مؤقتاً",
+                        onUndo = { setReminderEnabled(prayerId, true) }
+                    )
+                )
+            } else {
+                _messages.tryEmit("تم تفعيل تنبيه $label وتحديث الجدولة")
+            }
         }
     }
 
@@ -896,6 +961,20 @@ class RafiqViewModel(
         }
     }
 
+    fun completePermissionsOnboarding() {
+        viewModelScope.launch {
+            settingsRepo.setHasCompletedPermissionsOnboarding(true)
+            com.example.scheduler.AlarmWatchdogWorker.schedulePeriodic(container.appContext)
+            rescheduleInternal()
+        }
+    }
+
+    fun setManualPermissionStepConfirmed(stepId: String, confirmed: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setManualPermissionStepConfirmed(stepId, confirmed)
+        }
+    }
+
     fun setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn: Boolean) {
         viewModelScope.launch {
             settingsRepo.setVoiceReminderOnlyWhenScreenOn(onlyWhenScreenOn)
@@ -1038,6 +1117,81 @@ class RafiqViewModel(
     fun setHijriAdjustment(days: Int) {
         viewModelScope.launch {
             settingsRepo.setHijriAdjustmentDays(days)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+            com.example.widget.WidgetUpdateHelper.updateAllWidgets(container.appContext)
+        }
+    }
+
+    fun setFastingRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setFastingRemindersEnabled(enabled)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+            com.example.widget.WidgetUpdateHelper.updateAllWidgets(container.appContext)
+        }
+    }
+
+    fun setFastingMonThuEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setFastingMonThuEnabled(enabled)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+            com.example.widget.WidgetUpdateHelper.updateAllWidgets(container.appContext)
+        }
+    }
+
+    fun setFastingWhiteDaysEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setFastingWhiteDaysEnabled(enabled)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+            com.example.widget.WidgetUpdateHelper.updateAllWidgets(container.appContext)
+        }
+    }
+
+    fun setFastingSeasonalEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setFastingSeasonalEnabled(enabled)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+            com.example.widget.WidgetUpdateHelper.updateAllWidgets(container.appContext)
+        }
+    }
+
+    fun setFastingTriggerMode(mode: String) {
+        viewModelScope.launch {
+            settingsRepo.setFastingTriggerMode(mode)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+        }
+    }
+
+    fun setFastingTriggerOffsetMinutes(minutes: Int) {
+        viewModelScope.launch {
+            settingsRepo.setFastingTriggerOffsetMinutes(minutes)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+        }
+    }
+
+    fun setFastingCustomTime(hour: Int, minute: Int) {
+        viewModelScope.launch {
+            settingsRepo.setFastingCustomTime(hour, minute)
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+        }
+    }
+
+    fun setSuhoorLeadMinutesBeforeFajr(minutes: Int) {
+        viewModelScope.launch {
+            settingsRepo.setSuhoorLeadMinutesBeforeFajr(minutes)
+        }
+    }
+
+    fun setPlayFastingVoiceWithNotification(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setPlayFastingVoiceWithNotification(enabled)
+        }
+    }
+
+    fun sendTestFastingNotification() {
+        viewModelScope.launch {
+            val s = settingsRepo.getSettingsOnce()
+            container.fastingReminderScheduler.sendTestFastingNotification(s)
+            _messages.tryEmit("تم إرسال إشعار معاينة لتذكير الصيام والسحور")
         }
     }
 
@@ -1062,13 +1216,19 @@ class RafiqViewModel(
 
     fun ensureVoiceRemindersScheduled() {
         viewModelScope.launch {
+            container.reminderScheduler.ensureRollingSchedule()
             container.voiceReminderScheduler.ensureActiveSchedule()
+            container.fastingReminderScheduler.rescheduleNextFastingReminder()
+            com.example.widget.WidgetUpdateHelper.updateAllWidgets(container.appContext)
+            com.example.scheduler.AlarmWatchdogWorker.schedulePeriodic(container.appContext)
         }
     }
 
     private suspend fun rescheduleInternal() = scheduler.rescheduleAll().also {
         _scheduledCount.value = it.scheduledCount
         voiceReminderScheduler.reschedule()
+        container.fastingReminderScheduler.rescheduleNextFastingReminder()
+        com.example.widget.WidgetUpdateHelper.updateAllWidgets(container.appContext)
     }
 
     private fun resolveDisplayTimeForPrayer(

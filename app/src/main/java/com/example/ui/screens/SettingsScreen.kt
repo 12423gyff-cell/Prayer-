@@ -194,6 +194,7 @@ fun SettingsScreen(
     onSetUserName: (String) -> Unit,
     onReplayWelcomeIntro: () -> Unit,
     onReplayOnboardingTour: () -> Unit = {},
+    onOpenPermissionsChecklist: () -> Unit = {},
     onRefreshPermissions: () -> Unit,
     onRescheduleNow: () -> Unit,
     onScheduleLiveTestAlarm: (Boolean) -> Unit,
@@ -209,6 +210,8 @@ fun SettingsScreen(
     onTestVoiceReminderNow: () -> Unit = {},
     onOpenQiblaCompass: () -> Unit = {},
     onOpenMonthlyTimetable: () -> Unit = {},
+    onOpenFastingSettings: () -> Unit = {},
+    onOpenWidgetStudio: () -> Unit = {},
     initialSubPage: SettingsSubPage = SettingsSubPage.HUB,
     forcedSubPage: SettingsSubPage? = null,
     onConsumeInitialSubPage: () -> Unit = {},
@@ -510,6 +513,28 @@ fun SettingsScreen(
                                 statusTone = if (healthyPermissionsCount == 3) "green" else if (healthyPermissionsCount == 2) "amber" else "red",
                                 modifier = Modifier.tourAnchor(TourAnchorIds.SETTINGS_HEALTH),
                                 onClick = { activeSubPage = SettingsSubPage.ADHAN_HEALTH }
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            SettingsHubNavRow(
+                                icon = IslamicIcons.HijriCalendar,
+                                title = "تذكيرات الصيام المسنون والسحور",
+                                valuePreview = if (settings.fastingRemindersEnabled) "مفعّلة • الإثنين والخميس والأيام البيض والمواسم" else "متوقفة",
+                                testTag = "hub_row_fasting_reminders",
+                                onClick = onOpenFastingSettings
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            SettingsHubNavRow(
+                                icon = Icons.Filled.Palette,
+                                title = "استوديو أدوات الشاشة الرئيسية (Widgets)",
+                                valuePreview = "تخصيص الخطوط، الثيمات العاجية والليلية، والشفافية",
+                                testTag = "hub_row_widget_studio",
+                                onClick = onOpenWidgetStudio
                             )
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -923,11 +948,15 @@ fun SettingsScreen(
                             context = context,
                             permissionStatus = permissionStatus,
                             scheduledCount = scheduledCount,
+                            onOpenPermissionsChecklist = onOpenPermissionsChecklist,
                             onRequestNotificationPermission = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
-                                    context.startActivity(PermissionStatusChecker.appNotificationSettingsIntent(context))
+                                    PermissionStatusChecker.launchSafely(
+                                        context,
+                                        PermissionStatusChecker.appNotificationSettingsIntent(context)
+                                    )
                                 }
                             },
                             onRescheduleNow = onRescheduleNow,
@@ -1946,6 +1975,7 @@ private fun AdhanHealthDashboardSubScreen(
     context: Context,
     permissionStatus: DevicePermissionStatus,
     scheduledCount: Int,
+    onOpenPermissionsChecklist: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRescheduleNow: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -1954,6 +1984,27 @@ private fun AdhanHealthDashboardSubScreen(
     val ext = MaterialTheme.rafiqColors
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Prominent shortcut to full HyperOS/MIUI Permissions Activation Checklist screen
+        Button(
+            onClick = onOpenPermissionsChecklist,
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ext.solidActionBg,
+                contentColor = ext.solidActionContent
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("settings_open_permissions_checklist_button")
+        ) {
+            Icon(Icons.Filled.HealthAndSafety, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "فتح قائمة تفعيل الصلاحيات الشاملة (HyperOS / MIUI)",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+            )
+        }
+
         // 1. Notifications Permission Signal Card
         HealthSignalCard(
             title = "١. إذن الإشعارات والتنبيهات (POST_NOTIFICATIONS)",
@@ -1972,9 +2023,10 @@ private fun AdhanHealthDashboardSubScreen(
             description = "يضمن انطلاق الأذان في الثانية المحددة حتى أثناء قفل الهاتف ووضع السكون (Doze Mode).",
             actionLabel = if (permissionStatus.canScheduleExactAlarms) "فحص" else "إصلاح فوري",
             onAction = {
-                runCatching {
-                    context.startActivity(PermissionStatusChecker.exactAlarmSettingsIntent(context))
-                }
+                PermissionStatusChecker.launchSafely(
+                    context,
+                    PermissionStatusChecker.exactAlarmSettingsIntent(context)
+                )
             }
         )
 
@@ -1986,9 +2038,10 @@ private fun AdhanHealthDashboardSubScreen(
             description = "يمنع النظام من إيقاف منبهات الصلوات أو تأخير الأذان في الخلفية.",
             actionLabel = if (permissionStatus.isIgnoringBatteryOptimizations) "فحص" else "إصلاح فوري",
             onAction = {
-                runCatching {
-                    context.startActivity(PermissionStatusChecker.batteryOptimizationSettingsIntent())
-                }
+                PermissionStatusChecker.launchSafely(
+                    context,
+                    PermissionStatusChecker.batterySaverForAppIntent(context)
+                )
             }
         )
 
@@ -2000,9 +2053,10 @@ private fun AdhanHealthDashboardSubScreen(
             description = "يسمح بظهور بطاقة الأذان كاملة فوق شاشة القفل عند حلول وقت الفريضة.",
             actionLabel = if (permissionStatus.canUseFullScreenIntent) "فحص" else "إصلاح فوري",
             onAction = {
-                runCatching {
-                    context.startActivity(PermissionStatusChecker.fullScreenIntentSettingsIntent(context))
-                }
+                PermissionStatusChecker.launchSafely(
+                    context,
+                    PermissionStatusChecker.fullScreenIntentSettingsIntent(context)
+                )
             }
         )
 
@@ -2037,9 +2091,10 @@ private fun AdhanHealthDashboardSubScreen(
                 )
                 OutlinedButton(
                     onClick = {
-                        runCatching {
-                            context.startActivity(PermissionStatusChecker.oemAutoStartIntent(context))
-                        }
+                        PermissionStatusChecker.launchSafely(
+                            context,
+                            PermissionStatusChecker.oemAutoStartIntent(context)
+                        )
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {

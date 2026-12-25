@@ -44,21 +44,25 @@ class ReminderScheduler(
     private val prefs = context.getSharedPreferences("rafiq_scheduled_alarms", Context.MODE_PRIVATE)
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
 
-    suspend fun rescheduleAll(nowMillis: Long = System.currentTimeMillis()): RescheduleReport =
+    suspend fun rescheduleAll(
+        nowMillis: Long = System.currentTimeMillis(),
+        daysAhead: Int = DEFAULT_HORIZON_DAYS
+    ): RescheduleReport =
         withContext(Dispatchers.IO) {
             notificationHelper.ensureChannels()
-            cancelAllPreviouslyScheduled()
+            val previousCodes = prefs.getStringSet(KEY_ACTIVE_CODES, emptySet()).orEmpty()
 
             val settings = settingsRepository.getSettingsOnce()
             val tz = TimeZone.getTimeZone(settings.timeZoneId)
             val allPrayers = prayerRepository.getAllPrayersWithStateOnce()
             val canExact = PermissionStatusChecker.check(context).canScheduleExactAlarms
+            val safeDays = daysAhead.coerceIn(1, 14)
 
             val scheduledCodes = mutableSetOf<String>()
             val scheduledItems = mutableListOf<ScheduledAlarmItem>()
 
             for (item in allPrayers) {
-                val resolved = ReminderRuleResolver.resolveNextTrigger(
+                val upcomingTriggers = ReminderRuleResolver.resolveUpcomingTriggers(
                     record = item.record,
                     state = item.userState,
                     nowMillis = nowMillis,
@@ -70,136 +74,143 @@ class ReminderScheduler(
                     madhhab = settings.asrMadhhab,
                     adjustments = settings.adjustments,
                     use24Hour = settings.use24HourFormat,
+                    daysAhead = safeDays,
                     highLatitudeRule = settings.highLatitudeRule,
                     ramadanIshaPlus30 = settings.ramadanIshaPlus30,
                     ishraqOffsetMinutes = settings.ishraqOffsetMinutes
                 )
 
-                if (resolved == null) {
+                if (upcomingTriggers.isEmpty()) {
                     prayerRepository.updateScheduledStatus(item.record.id, isScheduled = false, triggerMillis = 0L)
                     continue
                 }
 
                 val hasAdhanSequence = item.isFardDaily || item.record.id == "fard_jumuah"
-                val requestCode = buildUniqueRequestCode(item.record.id, resolved.dateKey)
-                val formattedTime = engine.formatTime(resolved.triggerTimeMillis, tz, settings.use24HourFormat)
-                val subtitle = if (hasAdhanSequence) "حيّ على الصلاة" else resolved.ruleSummaryAr
+                val subtitle = if (hasAdhanSequence) "حيّ على الصلاة" else upcomingTriggers.first().ruleSummaryAr
 
-                val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-                    action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
-                    putExtra(NotificationHelper.EXTRA_PRAYER_ID, item.record.id)
-                    putExtra(NotificationHelper.EXTRA_PRAYER_NAME, item.record.name)
-                    putExtra(NotificationHelper.EXTRA_IS_FARD, hasAdhanSequence)
-                    putExtra(NotificationHelper.EXTRA_FORMATTED_TIME, formattedTime)
-                    putExtra(NotificationHelper.EXTRA_SUBTITLE, subtitle)
-                    putExtra(NotificationHelper.EXTRA_DATE_KEY, resolved.dateKey)
-                    putExtra(NotificationHelper.EXTRA_IS_TEST_ALARM, false)
+                for (resolved in upcomingTriggers) {
+                    val requestCode = buildUniqueRequestCode(item.record.id, resolved.dateKey)
+                    val formattedTime = engine.formatTime(resolved.triggerTimeMillis, tz, settings.use24HourFormat)
+
+                    val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                        action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
+                        putExtra(NotificationHelper.EXTRA_PRAYER_ID, item.record.id)
+                        putExtra(NotificationHelper.EXTRA_PRAYER_NAME, item.record.name)
+                        putExtra(NotificationHelper.EXTRA_IS_FARD, hasAdhanSequence)
+                        putExtra(NotificationHelper.EXTRA_FORMATTED_TIME, formattedTime)
+                        putExtra(NotificationHelper.EXTRA_SUBTITLE, subtitle)
+                        putExtra(NotificationHelper.EXTRA_DATE_KEY, resolved.dateKey)
+                        putExtra(NotificationHelper.EXTRA_IS_TEST_ALARM, false)
+                    }
+
+                    val pendingIntent = PendingIntent.getBroadcast(
+                        context,
+                        requestCode,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+
+                    schedulePlatformAlarm(
+                        triggerAtMillis = resolved.triggerTimeMillis,
+                        pendingIntent = pendingIntent,
+                        canExact = canExact,
+                        useAlarmClock = hasAdhanSequence
+                    )
+                    scheduledCodes.add(requestCode.toString())
+                    scheduledItems.add(
+                        ScheduledAlarmItem(
+                            prayerId = item.record.id,
+                            prayerName = item.record.name,
+                            dateKey = resolved.dateKey,
+                            triggerMillis = resolved.triggerTimeMillis,
+                            requestCode = requestCode
+                        )
+                    )
                 }
 
-                val pendingIntent = PendingIntent.getBroadcast(
-                    context,
-                    requestCode,
-                    intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                schedulePlatformAlarm(
-                    triggerAtMillis = resolved.triggerTimeMillis,
-                    pendingIntent = pendingIntent,
-                    canExact = canExact,
-                    useAlarmClock = hasAdhanSequence
-                )
-                scheduledCodes.add(requestCode.toString())
                 prayerRepository.updateScheduledStatus(
                     prayerId = item.record.id,
                     isScheduled = true,
-                    triggerMillis = resolved.triggerTimeMillis
-                )
-                scheduledItems.add(
-                    ScheduledAlarmItem(
-                        prayerId = item.record.id,
-                        prayerName = item.record.name,
-                        dateKey = resolved.dateKey,
-                        triggerMillis = resolved.triggerTimeMillis,
-                        requestCode = requestCode
-                    )
+                    triggerMillis = upcomingTriggers.first().triggerTimeMillis
                 )
             }
 
             // Optional Sunrise / Ishraq reminder (plays sunrise/Ishraq announcement ONLY — never Adhan or Dua)
             if (settings.sunriseReminderEnabled) {
-                val todaySchedule = engine.calculateForMillis(
-                    epochMillis = nowMillis,
-                    latitude = settings.latitude,
-                    longitude = settings.longitude,
-                    timeZone = tz,
-                    method = settings.calculationMethod,
-                    madhhab = settings.asrMadhhab,
-                    adjustments = settings.adjustments,
-                    highLatitudeRule = settings.highLatitudeRule,
-                    ramadanIshaPlus30 = settings.ramadanIshaPlus30,
-                    ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
-                    locationId = settings.cityId
-                )
-                val tomorrowSchedule = engine.calculateNextLocalDaySchedule(
-                    epochMillis = nowMillis,
-                    latitude = settings.latitude,
-                    longitude = settings.longitude,
-                    timeZone = tz,
-                    method = settings.calculationMethod,
-                    madhhab = settings.asrMadhhab,
-                    adjustments = settings.adjustments,
-                    highLatitudeRule = settings.highLatitudeRule,
-                    ramadanIshaPlus30 = settings.ramadanIshaPlus30,
-                    ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
-                    locationId = settings.cityId
-                )
-                val useToday = todaySchedule.ishraqMillis > nowMillis + 1_000L
-                val ishraqTriggerMillis = if (useToday) todaySchedule.ishraqMillis else tomorrowSchedule.ishraqMillis
-                val sunriseDisplayMillis = if (useToday) todaySchedule.sunriseMillis else tomorrowSchedule.sunriseMillis
-                val sunriseDateKey = if (useToday) todaySchedule.dateKey else tomorrowSchedule.dateKey
-                val sunriseCode = buildUniqueRequestCode(PRAYER_ID_SUNRISE, sunriseDateKey)
-                val formattedIshraq = engine.formatTime(ishraqTriggerMillis, tz, settings.use24HourFormat)
-                val formattedSunrise = engine.formatTime(sunriseDisplayMillis, tz, settings.use24HourFormat)
+                var scheduledSunriseDays = 0
+                val baseCal = java.util.Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
+                for (dayOffset in 0..safeDays) {
+                    val cal = (baseCal.clone() as java.util.Calendar).apply {
+                        add(java.util.Calendar.DAY_OF_MONTH, dayOffset)
+                    }
+                    val sched = engine.calculateForMillis(
+                        epochMillis = cal.timeInMillis,
+                        latitude = settings.latitude,
+                        longitude = settings.longitude,
+                        timeZone = tz,
+                        method = settings.calculationMethod,
+                        madhhab = settings.asrMadhhab,
+                        adjustments = settings.adjustments,
+                        highLatitudeRule = settings.highLatitudeRule,
+                        ramadanIshaPlus30 = settings.ramadanIshaPlus30,
+                        ishraqOffsetMinutes = settings.ishraqOffsetMinutes,
+                        locationId = settings.cityId
+                    )
+                    val ishraqTriggerMillis = sched.ishraqMillis
+                    if (ishraqTriggerMillis <= nowMillis + 1_000L) continue
 
-                val sunriseIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-                    action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
-                    putExtra(NotificationHelper.EXTRA_PRAYER_ID, PRAYER_ID_SUNRISE)
-                    putExtra(NotificationHelper.EXTRA_PRAYER_NAME, "صلاة الإشراق (الضحى المبكر)")
-                    putExtra(NotificationHelper.EXTRA_IS_FARD, false)
-                    putExtra(NotificationHelper.EXTRA_FORMATTED_TIME, formattedIshraq)
-                    putExtra(
-                        NotificationHelper.EXTRA_SUBTITLE,
-                        "بعد الشروق ($formattedSunrise) بـ ${settings.ishraqOffsetMinutes} دقيقة"
+                    val sunriseDateKey = sched.dateKey
+                    val sunriseCode = buildUniqueRequestCode(PRAYER_ID_SUNRISE, sunriseDateKey)
+                    val formattedIshraq = engine.formatTime(ishraqTriggerMillis, tz, settings.use24HourFormat)
+                    val formattedSunrise = engine.formatTime(sched.sunriseMillis, tz, settings.use24HourFormat)
+
+                    val sunriseIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                        action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
+                        putExtra(NotificationHelper.EXTRA_PRAYER_ID, PRAYER_ID_SUNRISE)
+                        putExtra(NotificationHelper.EXTRA_PRAYER_NAME, "صلاة الإشراق (الضحى المبكر)")
+                        putExtra(NotificationHelper.EXTRA_IS_FARD, false)
+                        putExtra(NotificationHelper.EXTRA_FORMATTED_TIME, formattedIshraq)
+                        putExtra(
+                            NotificationHelper.EXTRA_SUBTITLE,
+                            "بعد الشروق ($formattedSunrise) بـ ${settings.ishraqOffsetMinutes} دقيقة"
+                        )
+                        putExtra(NotificationHelper.EXTRA_DATE_KEY, sunriseDateKey)
+                        putExtra(NotificationHelper.EXTRA_IS_TEST_ALARM, false)
+                    }
+                    val sunrisePi = PendingIntent.getBroadcast(
+                        context,
+                        sunriseCode,
+                        sunriseIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
-                    putExtra(NotificationHelper.EXTRA_DATE_KEY, sunriseDateKey)
-                    putExtra(NotificationHelper.EXTRA_IS_TEST_ALARM, false)
+                    schedulePlatformAlarm(
+                        triggerAtMillis = ishraqTriggerMillis,
+                        pendingIntent = sunrisePi,
+                        canExact = canExact,
+                        useAlarmClock = false
+                    )
+                    scheduledCodes.add(sunriseCode.toString())
+                    scheduledItems.add(
+                        ScheduledAlarmItem(
+                            prayerId = PRAYER_ID_SUNRISE,
+                            prayerName = "صلاة الإشراق",
+                            dateKey = sunriseDateKey,
+                            triggerMillis = ishraqTriggerMillis,
+                            requestCode = sunriseCode
+                        )
+                    )
+                    scheduledSunriseDays += 1
+                    if (scheduledSunriseDays >= safeDays) break
                 }
-                val sunrisePi = PendingIntent.getBroadcast(
-                    context,
-                    sunriseCode,
-                    sunriseIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                schedulePlatformAlarm(
-                    triggerAtMillis = ishraqTriggerMillis,
-                    pendingIntent = sunrisePi,
-                    canExact = canExact,
-                    useAlarmClock = false
-                )
-                scheduledCodes.add(sunriseCode.toString())
-                scheduledItems.add(
-                    ScheduledAlarmItem(
-                        prayerId = PRAYER_ID_SUNRISE,
-                        prayerName = "صلاة الإشراق",
-                        dateKey = sunriseDateKey,
-                        triggerMillis = ishraqTriggerMillis,
-                        requestCode = sunriseCode
-                    )
-                )
             }
 
-            prefs.edit().putStringSet(KEY_ACTIVE_CODES, scheduledCodes).apply()
+            // Cancel ONLY stale request codes no longer present in the new 7-day rolling schedule
+            // (schedule-before-cancel guarantees zero empty-alarm window if killed mid-update).
+            cancelCodes(previousCodes - scheduledCodes)
+            prefs.edit()
+                .putStringSet(KEY_ACTIVE_CODES, scheduledCodes)
+                .putLong(KEY_LAST_FULL_RESCHEDULE_MS, nowMillis)
+                .apply()
 
             RescheduleReport(
                 scheduledCount = scheduledItems.size,
@@ -207,6 +218,21 @@ class ReminderScheduler(
                 scheduledItems = scheduledItems
             )
         }
+
+    /**
+     * Lightweight check used by background keeper & resume hooks: refreshes the 7-day horizon
+     * if empty, stale (> 12 hours), or missing active codes.
+     */
+    suspend fun ensureRollingSchedule(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val lastMs = prefs.getLong(KEY_LAST_FULL_RESCHEDULE_MS, 0L)
+        val activeCodes = prefs.getStringSet(KEY_ACTIVE_CODES, emptySet()).orEmpty()
+        val needsRefresh = activeCodes.isEmpty() || (nowMillis - lastMs) >= STALE_HORIZON_REFRESH_MS
+        if (needsRefresh) {
+            rescheduleAll(nowMillis)
+            return true
+        }
+        return false
+    }
 
     /**
      * Schedules a real live test alarm through AlarmManager after [delaySeconds] seconds
@@ -260,9 +286,14 @@ class ReminderScheduler(
     }
 
     fun cancelAllPreviouslyScheduled() {
-        val am = alarmManager ?: return
         val oldCodes = prefs.getStringSet(KEY_ACTIVE_CODES, emptySet()).orEmpty()
-        for (codeStr in oldCodes) {
+        cancelCodes(oldCodes)
+        prefs.edit().remove(KEY_ACTIVE_CODES).apply()
+    }
+
+    private fun cancelCodes(codes: Set<String>) {
+        val am = alarmManager ?: return
+        for (codeStr in codes) {
             val code = codeStr.toIntOrNull() ?: continue
             val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
                 action = PrayerAlarmReceiver.ACTION_PRAYER_ALARM
@@ -278,7 +309,6 @@ class ReminderScheduler(
                 pi.cancel()
             }
         }
-        prefs.edit().remove(KEY_ACTIVE_CODES).apply()
     }
 
     private fun schedulePlatformAlarm(
@@ -317,7 +347,10 @@ class ReminderScheduler(
 
     companion object {
         const val PRAYER_ID_SUNRISE = "sunrise"
+        const val DEFAULT_HORIZON_DAYS = 7
         private const val KEY_ACTIVE_CODES = "active_request_codes"
+        private const val KEY_LAST_FULL_RESCHEDULE_MS = "last_full_reschedule_ms"
+        private const val STALE_HORIZON_REFRESH_MS = 12L * 60L * 60L * 1000L
         private const val ALARM_CLOCK_SHOW_CODE = 900_001
         const val TEST_ALARM_REQUEST_CODE_FARD = 900_101
         const val TEST_ALARM_REQUEST_CODE_SUNNAH = 900_102

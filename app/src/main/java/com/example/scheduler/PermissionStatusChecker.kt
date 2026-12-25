@@ -140,11 +140,103 @@ object PermissionStatusChecker {
         return appDetailsSettingsIntent(context)
     }
 
+    fun isXiaomiDevice(manufacturer: String = Build.MANUFACTURER.orEmpty()): Boolean {
+        val m = manufacturer.lowercase()
+        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")
+    }
+
+    /**
+     * يفتح صفحة «موفر البطارية ← بلا قيود» الخاصة بهذا التطبيق مباشرة في Xiaomi / HyperOS / MIUI
+     * أو ينتقل بأمان إلى قائمة استثناء البطارية العامة في أندرويد.
+     */
+    fun batterySaverForAppIntent(context: Context): Intent {
+        val pm = context.packageManager
+        val miuiBatteryIntent = Intent().apply {
+            component = ComponentName(
+                "com.miui.powerkeeper",
+                "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
+            )
+            putExtra("package_name", context.packageName)
+            putExtra(
+                "package_label",
+                runCatching {
+                    context.applicationInfo.loadLabel(pm).toString()
+                }.getOrDefault("رفيق الصلاة")
+            )
+        }
+        if (pm.resolveActivity(miuiBatteryIntent, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+            return miuiBatteryIntent
+        }
+        return batteryOptimizationSettingsIntent()
+    }
+
+    /**
+     * يفتح محرر أذونات MIUI / HyperOS لتفعيل «عرض نوافذ منبثقة أثناء العمل في الخلفية»
+     * و«العرض على شاشة القفل»، أو يعود بأمان إلى تفاصيل التطبيق.
+     */
+    fun oemPopupAndLockScreenIntent(context: Context): Intent {
+        val pm = context.packageManager
+        val candidates = listOf(
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+            },
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.AppPermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+            }
+        )
+        for (intent in candidates) {
+            if (pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+                return intent
+            }
+        }
+        return appDetailsSettingsIntent(context)
+    }
+
+    /**
+     * يفتح شاشة إلغاء «إيقاف نشاط التطبيق مؤقتاً إذا لم يُستخدم» (Auto-Revoke / Hibernation)
+     * لمنع أندرويد وHyperOS من إيقاف الأذان والتذكيرات بعد أيام من عدم فتح التطبيق.
+     */
+    fun unusedAppRestrictionsIntent(context: Context): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val autoRevoke = Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+            if (context.packageManager.resolveActivity(autoRevoke, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+                return autoRevoke
+            }
+        }
+        return appDetailsSettingsIntent(context)
+    }
+
+    fun launchSafely(context: Context, intent: Intent) {
+        val launched = runCatching {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            runCatching {
+                val fallback = appDetailsSettingsIntent(context).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+            }
+        }
+    }
+
     fun oemBatteryGuideArabic(manufacturer: String = Build.MANUFACTURER.orEmpty()): String {
         val m = manufacturer.lowercase()
         return when {
             m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") ->
-                "جهاز Xiaomi/MIUI/HyperOS: فعّل «التشغيل التلقائي (Autostart)» واضبط موفر البطارية على «بلا قيود» لضمان انطلاق الأذان في وقته."
+                "جهاز Xiaomi/Redmi/POCO (HyperOS/MIUI): فعّل «التشغيل التلقائي»، واضبط البطارية على «بلا قيود»، وأوقف «إيقاف نشاط التطبيق مؤقتاً إذا لم يُستخدم»."
             m.contains("samsung") ->
                 "جهاز Samsung OneUI: تأكد من عدم وضع التطبيق في «التطبيقات في وضع السكون العميق» وتفعيل استثناء البطارية."
             m.contains("oppo") || m.contains("realme") || m.contains("oneplus") ->

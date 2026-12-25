@@ -91,7 +91,7 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
                 screenInteractiveOverride = screenInteractiveOverride ?: true
             )
             if (periodicReady.allowed) {
-                VoiceReminderPlaybackService.startVoiceReminder(
+                VoiceReminderPlaybackService.startVoiceReminderSuspending(
                     context = context,
                     isManualTest = false,
                     isScreenUnlock = false
@@ -112,7 +112,7 @@ class ScreenUnlockVoiceReminderReceiver : BroadcastReceiver() {
             return false
         }
 
-        VoiceReminderPlaybackService.startVoiceReminder(
+        VoiceReminderPlaybackService.startVoiceReminderSuspending(
             context = context,
             isManualTest = false,
             isScreenUnlock = true

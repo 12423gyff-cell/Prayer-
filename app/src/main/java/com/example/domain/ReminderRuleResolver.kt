@@ -245,4 +245,132 @@ object ReminderRuleResolver {
             else -> null
         }
     }
+
+    /**
+     * Resolves a rolling horizon of upcoming triggers so prayer alarms never rely on a single
+     * alarm chain. Daily rules return up to [daysAhead] future days; weekly Friday rules return
+     * the next 2 upcoming Fridays.
+     */
+    fun resolveUpcomingTriggers(
+        record: PrayerRecordEntity,
+        state: UserPrayerStateEntity,
+        nowMillis: Long,
+        engine: PrayerTimeEngine,
+        latitude: Double,
+        longitude: Double,
+        timeZone: TimeZone,
+        method: CalculationMethod,
+        madhhab: AsrMadhhab,
+        adjustments: PrayerMinuteAdjustments,
+        use24Hour: Boolean,
+        daysAhead: Int = 7,
+        highLatitudeRule: HighLatitudeRule = HighLatitudeRule.AUTO_ANGLE_BASED,
+        ramadanIshaPlus30: Boolean = true,
+        ishraqOffsetMinutes: Int = 15
+    ): List<ResolvedReminderTrigger> {
+        if (!state.isReminderEnabled || record.scheduleCapability == "NONE") return emptyList()
+        if (state.reminderRuleType == RULE_MANUAL_ONLY) return emptyList()
+
+        val safeDays = daysAhead.coerceIn(1, 14)
+        val todayCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
+        val todaySchedule = engine.calculateForMillis(
+            todayCal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
+            highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
+        )
+        val ruleSummary = describeRule(record, state, engine, todaySchedule, timeZone, use24Hour)
+        val results = LinkedHashMap<String, ResolvedReminderTrigger>()
+
+        fun addIfFuture(targetMillis: Long, dateKey: String) {
+            if (targetMillis > nowMillis + 5_000L && !results.containsKey(dateKey)) {
+                results[dateKey] = ResolvedReminderTrigger(record.id, targetMillis, dateKey, ruleSummary)
+            }
+        }
+
+        when (state.reminderRuleType) {
+            RULE_AT_PRAYER_TIME -> {
+                val fard = FardKey.fromId(state.linkedFardKey.ifBlank { record.linkedFardKey }) ?: return emptyList()
+                for (dayOffset in 0..safeDays) {
+                    val cal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, dayOffset) }
+                    val sched = if (dayOffset == 0) todaySchedule else engine.calculateForMillis(
+                        cal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
+                        highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
+                    )
+                    addIfFuture(sched.millisForFard(fard), sched.dateKey)
+                    if (results.size >= safeDays) break
+                }
+            }
+            RULE_RELATIVE_TO_FARD -> {
+                val fard = FardKey.fromId(state.linkedFardKey.ifBlank { record.linkedFardKey }) ?: return emptyList()
+                val offsetMs = state.offsetMinutes * 60_000L
+                for (dayOffset in 0..safeDays) {
+                    val cal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, dayOffset) }
+                    val sched = if (dayOffset == 0) todaySchedule else engine.calculateForMillis(
+                        cal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
+                        highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
+                    )
+                    addIfFuture(sched.millisForFard(fard) + offsetMs, sched.dateKey)
+                    if (results.size >= safeDays) break
+                }
+            }
+            RULE_DUHA_WINDOW -> {
+                val offsetMs = state.offsetMinutes.coerceAtLeast(0) * 60_000L
+                for (dayOffset in 0..safeDays) {
+                    val cal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, dayOffset) }
+                    val sched = if (dayOffset == 0) todaySchedule else engine.calculateForMillis(
+                        cal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
+                        highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
+                    )
+                    val target = (sched.duhaStartMillis + offsetMs).coerceAtMost(sched.duhaEndMillis)
+                    addIfFuture(target, sched.dateKey)
+                    if (results.size >= safeDays) break
+                }
+            }
+            RULE_LAST_THIRD -> {
+                for (dayOffset in -1..safeDays) {
+                    val cal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, dayOffset) }
+                    val sched = if (dayOffset == 0) todaySchedule else engine.calculateForMillis(
+                        cal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
+                        highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
+                    )
+                    val target = sched.lastThirdOfNightMillis
+                    val dateCal = Calendar.getInstance(timeZone).apply { timeInMillis = target }
+                    addIfFuture(target, formatDateKey(dateCal))
+                    if (results.size >= safeDays) break
+                }
+            }
+            RULE_WEEKLY_FRIDAY -> {
+                val fridayCal = (todayCal.clone() as Calendar)
+                val daysUntilFriday = (Calendar.FRIDAY - fridayCal.get(Calendar.DAY_OF_WEEK) + 7) % 7
+                fridayCal.add(Calendar.DAY_OF_MONTH, daysUntilFriday)
+                val offsetMs = (if (state.offsetMinutes >= 0) -60 else state.offsetMinutes) * 60_000L
+                var checkedWeeks = 0
+                while (results.size < 2 && checkedWeeks < 4) {
+                    val fridaySchedule = engine.calculateForMillis(
+                        fridayCal.timeInMillis, latitude, longitude, timeZone, method, madhhab, adjustments,
+                        highLatitudeRule, ramadanIshaPlus30, ishraqOffsetMinutes
+                    )
+                    val target = fridaySchedule.dhuhrMillis + offsetMs
+                    addIfFuture(target, fridaySchedule.dateKey)
+                    fridayCal.add(Calendar.DAY_OF_MONTH, 7)
+                    checkedWeeks += 1
+                }
+            }
+            RULE_FIXED_TIME -> {
+                for (dayOffset in 0..safeDays) {
+                    val candidate = (todayCal.clone() as Calendar).apply {
+                        add(Calendar.DAY_OF_MONTH, dayOffset)
+                        set(Calendar.HOUR_OF_DAY, state.fixedHour)
+                        set(Calendar.MINUTE, state.fixedMinute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    addIfFuture(candidate.timeInMillis, formatDateKey(candidate))
+                    if (results.size >= safeDays) break
+                }
+            }
+            else -> return emptyList()
+        }
+
+        return results.values.sortedBy { it.triggerTimeMillis }
+    }
 }

@@ -12,12 +12,39 @@ import kotlin.math.floor
  * - THURSDAY: صيام يوم الخميس
  * - BOTH_WHITE_AND_WEEKDAY: اجتماع يوم من الأيام البيض مع الإثنين أو الخميس
  */
-enum class SunnahFastingKind(val labelAr: String) {
-    WHITE_DAYS("صيام الأيام البيض (13 و14 و15 هـ)"),
-    MONDAY("صيام يوم الإثنين"),
-    THURSDAY("صيام يوم الخميس"),
-    BOTH_WHITE_AND_WEEKDAY("صيام الأيام البيض ويوم عرض الأعمال")
+enum class SunnahFastingKind(val labelAr: String, val shortBadgeAr: String) {
+    WHITE_DAYS("صيام الأيام البيض (13 و14 و15 هـ)", "أيام بيض • صيام"),
+    MONDAY("صيام يوم الإثنين", "صيام الإثنين"),
+    THURSDAY("صيام يوم الخميس", "صيام الخميس"),
+    BOTH_WHITE_AND_WEEKDAY("صيام الأيام البيض ويوم عرض الأعمال", "أيام بيض • صيام"),
+    TASUA("صيام يوم تاسوعاء (9 محرم)", "تاسوعاء • صيام"),
+    ASHURA("صيام يوم عاشوراء (10 محرم)", "عاشوراء • صيام"),
+    ARAFAH("صيام يوم عرفة (9 ذو الحجة)", "عرفة • صيام"),
+    DHUL_HIJJAH_NINE("صيام العشر من ذي الحجة", "ذي الحجة • صيام"),
+    SHAWWAL_SIX("صيام ستٍّ من شوال", "ست من شوال"),
+    MUHARRAM_OPTIONAL("نافلة صيام في شهر المحرم", "محرم • نافلة"),
+    SHABAN_OPTIONAL("نافلة صيام في شعبان", "شعبان • نافلة")
 }
+
+data class FastingDayEvaluation(
+    val isFastingDay: Boolean,
+    val isForbiddenDay: Boolean,
+    val forbiddenLabelAr: String = "",
+    val kind: SunnahFastingKind? = null,
+    val badgeLabelAr: String = "",
+    val hadithTitleAr: String = "",
+    val hadithTextAr: String = "",
+    val audioClipId: String = ""
+)
+
+data class HijriWheelDayItem(
+    val epochMillis: Long,
+    val hijri: HijriDateComponents,
+    val gregorianShortAr: String,
+    val evaluation: FastingDayEvaluation,
+    val isToday: Boolean,
+    val dayOffsetFromToday: Int
+)
 
 data class HijriDateComponents(
     val year: Int,
@@ -161,15 +188,12 @@ object HijriFastingEngine {
             hijriAdjustmentDays = hijriAdjustmentDays
         )
 
-        // Forbidden fasting days: Eid al-Fitr (1 Shawwal), Eid al-Adha & Tashreeq (10..13 Dhul-Hijjah)
-        val isForbiddenDay = (tomorrowHijri.month1Based == 10 && tomorrowHijri.dayOfMonth == 1) ||
-            (tomorrowHijri.month1Based == 12 && tomorrowHijri.dayOfMonth in 10..13)
+        val evaluation = evaluateHijriDay(
+            hijri = tomorrowHijri,
+            lastPlayedClipId = lastPlayedClipId
+        )
 
-        val isWhiteDay = !isForbiddenDay && tomorrowHijri.dayOfMonth in 13..15
-        val isMonday = !isForbiddenDay && tomorrowHijri.dayOfWeekCalendar == Calendar.MONDAY
-        val isThursday = !isForbiddenDay && tomorrowHijri.dayOfWeekCalendar == Calendar.THURSDAY
-
-        if (!isWhiteDay && !isMonday && !isThursday) {
+        if (!evaluation.isFastingDay || evaluation.kind == null) {
             return TomorrowFastingReminderInfo(
                 isFastingTomorrow = false,
                 kind = null,
@@ -181,53 +205,259 @@ object HijriFastingEngine {
             )
         }
 
-        val kind = when {
-            isWhiteDay && (isMonday || isThursday) -> SunnahFastingKind.BOTH_WHITE_AND_WEEKDAY
-            isWhiteDay -> SunnahFastingKind.WHITE_DAYS
-            isMonday -> SunnahFastingKind.MONDAY
-            else -> SunnahFastingKind.THURSDAY
-        }
-
-        // Choose which of the 3 fasting recordings to play:
-        // If tomorrow is one of the White Days (13, 14, 15 Hijri), prioritize the dedicated White Days recording!
-        // If tomorrow is Monday or Thursday, alternate between the two Monday/Thursday recordings.
-        val targetClips: List<String>
-        val primaryClip: String
-        val bannerTitle: String
-        val bannerMessage: String
-
-        if (isWhiteDay) {
-            val whiteOrder = when (tomorrowHijri.dayOfMonth) {
-                13 -> "أول الأيام البيض (13 ${tomorrowHijri.monthNameAr})"
-                14 -> "ثاني الأيام البيض (14 ${tomorrowHijri.monthNameAr})"
-                else -> "ثالث الأيام البيض (15 ${tomorrowHijri.monthNameAr})"
-            }
-            val weekdayBonus = if (isMonday || isThursday) " مع صيام يوم ${tomorrowHijri.weekdayNameAr}" else ""
-            bannerTitle = "تذكير بصيام الغد: $whiteOrder$weekdayBonus"
-            bannerMessage = "قَالَ ﷺ: «صِيَامُ ثَلَاثَةِ أَيَّامٍ مِنْ كُلِّ شَهْرٍ صِيَامُ الدَّهْرِ» — غداً ${tomorrowHijri.formattedFullAr}"
-            targetClips = listOf(CLIP_WHITE_DAYS_ID)
-            primaryClip = CLIP_WHITE_DAYS_ID
-        } else {
-            val dayLabel = if (isMonday) "يوم الإثنين" else "يوم الخميس"
-            bannerTitle = "تذكير بصيام الغد: صيام $dayLabel (${tomorrowHijri.dayOfMonth} ${tomorrowHijri.monthNameAr})"
-            bannerMessage = "قَالَ ﷺ: «تُعْرَضُ الْأَعْمَالُ يَوْمَ الِاثْنَيْنِ وَالْخَمِيسِ، فَأُحِبُّ أَنْ يُعْرَضَ عَمَلِي وَأَنَا صَائِمٌ»"
-            targetClips = listOf(CLIP_MON_THU_HADITH_ID, CLIP_MON_THU_REMINDER_ID)
-            primaryClip = if (lastPlayedClipId == CLIP_MON_THU_HADITH_ID) {
-                CLIP_MON_THU_REMINDER_ID
-            } else {
-                CLIP_MON_THU_HADITH_ID
-            }
+        val targetClips = when (evaluation.kind) {
+            SunnahFastingKind.WHITE_DAYS,
+            SunnahFastingKind.BOTH_WHITE_AND_WEEKDAY -> listOf(CLIP_WHITE_DAYS_ID)
+            SunnahFastingKind.MONDAY,
+            SunnahFastingKind.THURSDAY -> listOf(CLIP_MON_THU_HADITH_ID, CLIP_MON_THU_REMINDER_ID)
+            else -> listOf(CLIP_WHITE_DAYS_ID, CLIP_MON_THU_HADITH_ID)
         }
 
         return TomorrowFastingReminderInfo(
             isFastingTomorrow = true,
-            kind = kind,
+            kind = evaluation.kind,
             tomorrowHijri = tomorrowHijri,
-            bannerTitleAr = bannerTitle,
-            bannerMessageAr = bannerMessage,
+            bannerTitleAr = evaluation.hadithTitleAr.ifBlank { "تذكير بصيام الغد: ${evaluation.kind.labelAr}" },
+            bannerMessageAr = evaluation.hadithTextAr,
             targetAudioClipIds = targetClips,
-            primaryAudioClipId = primaryClip
+            primaryAudioClipId = evaluation.audioClipId
         )
+    }
+
+    /**
+     * يقيّم يوماً هجرياً محدداً ويعيد نوع الصيام المسنون والشارة المختصرة للويدجت والحديث النبوي المناسب،
+     * مع استبعاد أيام التحريم (عيد الفطر 1 شوال، عيد الأضحى وأيام التشريق 10–13 ذو الحجة).
+     */
+    fun evaluateHijriDay(
+        hijri: HijriDateComponents,
+        includeMonThu: Boolean = true,
+        includeWhiteDays: Boolean = true,
+        includeSeasonal: Boolean = true,
+        includeMonthSuggestions: Boolean = false,
+        lastPlayedClipId: String = ""
+    ): FastingDayEvaluation {
+        val m = hijri.month1Based
+        val d = hijri.dayOfMonth
+        val isEidFitr = m == 10 && d == 1
+        val isEidAdhaOrTashreeq = m == 12 && d in 10..13
+        if (isEidFitr || isEidAdhaOrTashreeq) {
+            val label = when {
+                isEidFitr -> "عيد الفطر"
+                d == 10 -> "عيد الأضحى"
+                else -> "أيام التشريق"
+            }
+            return FastingDayEvaluation(
+                isFastingDay = false,
+                isForbiddenDay = true,
+                forbiddenLabelAr = label,
+                badgeLabelAr = label
+            )
+        }
+
+        // Priority 1: Major annual prophetic fasting days
+        if (includeSeasonal && m == 12 && d == 9) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = SunnahFastingKind.ARAFAH,
+                badgeLabelAr = SunnahFastingKind.ARAFAH.shortBadgeAr,
+                hadithTitleAr = "صيام يوم عرفة (9 ذو الحجة)",
+                hadithTextAr = "قَالَ ﷺ: «صِيَامُ يَوْمِ عَرَفَةَ أَحْتَسِبُ عَلَى اللهِ أَنْ يُكَفِّرَ السَّنَةَ الَّتِي قَبْلَهُ وَالسَّنَةَ الَّتِي بَعْدَهُ»",
+                audioClipId = CLIP_WHITE_DAYS_ID
+            )
+        }
+        if (includeSeasonal && m == 1 && d == 10) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = SunnahFastingKind.ASHURA,
+                badgeLabelAr = SunnahFastingKind.ASHURA.shortBadgeAr,
+                hadithTitleAr = "صيام يوم عاشوراء (10 محرم)",
+                hadithTextAr = "قَالَ ﷺ: «صِيَامُ يَوْمِ عَاشُورَاءَ أَحْتَسِبُ عَلَى اللهِ أَنْ يُكَفِّرَ السَّنَةَ الَّتِي قَبْلَهُ»",
+                audioClipId = CLIP_WHITE_DAYS_ID
+            )
+        }
+        if (includeSeasonal && m == 1 && d == 9) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = SunnahFastingKind.TASUA,
+                badgeLabelAr = SunnahFastingKind.TASUA.shortBadgeAr,
+                hadithTitleAr = "صيام يوم تاسوعاء (9 محرم)",
+                hadithTextAr = "قَالَ ﷺ: «لَئِنْ بَقِيتُ إِلَى قَابِلٍ لَأَصُومَنَّ التَّاسِعَ» (مخالفةً لليهود وسنةً نبوية).",
+                audioClipId = CLIP_WHITE_DAYS_ID
+            )
+        }
+
+        val isWhiteDay = includeWhiteDays && d in 13..15 && m != 9
+        val isMonday = includeMonThu && hijri.dayOfWeekCalendar == Calendar.MONDAY && m != 9
+        val isThursday = includeMonThu && hijri.dayOfWeekCalendar == Calendar.THURSDAY && m != 9
+        val isDhulHijjahFirst8 = includeSeasonal && m == 12 && d in 1..8
+
+        if (isWhiteDay) {
+            val whiteOrder = when (d) {
+                13 -> "أول الأيام البيض (13 ${hijri.monthNameAr})"
+                14 -> "ثاني الأيام البيض (14 ${hijri.monthNameAr})"
+                else -> "ثالث الأيام البيض (15 ${hijri.monthNameAr})"
+            }
+            val kind = if (isMonday || isThursday) SunnahFastingKind.BOTH_WHITE_AND_WEEKDAY else SunnahFastingKind.WHITE_DAYS
+            val weekdayBonus = if (isMonday || isThursday) " مع صيام يوم ${hijri.weekdayNameAr}" else ""
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = kind,
+                badgeLabelAr = "أيام بيض • صيام",
+                hadithTitleAr = "تذكير بصيام: $whiteOrder$weekdayBonus",
+                hadithTextAr = "قَالَ ﷺ: «صِيَامُ ثَلَاثَةِ أَيَّامٍ مِنْ كُلِّ شَهْرٍ صِيَامُ الدَّهْرِ» — ${hijri.formattedFullAr}",
+                audioClipId = CLIP_WHITE_DAYS_ID
+            )
+        }
+
+        if (isMonday || isThursday) {
+            val kind = if (isMonday) SunnahFastingKind.MONDAY else SunnahFastingKind.THURSDAY
+            val dayLabel = if (isMonday) "يوم الإثنين" else "يوم الخميس"
+            val primaryClip = if (lastPlayedClipId == CLIP_MON_THU_HADITH_ID) CLIP_MON_THU_REMINDER_ID else CLIP_MON_THU_HADITH_ID
+            val badge = if (isDhulHijjahFirst8) "ذي الحجة • $dayLabel" else "صيام"
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = kind,
+                badgeLabelAr = badge,
+                hadithTitleAr = "تذكير بصيام $dayLabel (${d} ${hijri.monthNameAr})",
+                hadithTextAr = "قَالَ ﷺ: «تُعْرَضُ الْأَعْمَالُ يَوْمَ الِاثْنَيْنِ وَالْخَمِيسِ، فَأُحِبُّ أَنْ يُعْرَضَ عَمَلِي وَأَنَا صَائِمٌ»",
+                audioClipId = primaryClip
+            )
+        }
+
+        if (isDhulHijjahFirst8) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = SunnahFastingKind.DHUL_HIJJAH_NINE,
+                badgeLabelAr = SunnahFastingKind.DHUL_HIJJAH_NINE.shortBadgeAr,
+                hadithTitleAr = "صيام العشر من ذي الحجة ($d ذو الحجة)",
+                hadithTextAr = "قَالَ ﷺ: «مَا مِنْ أَيَّامٍ الْعَمَلُ الصَّالِحُ فِيهِنَّ أَحَبُّ إِلَى اللهِ مِنْ هَذِهِ الْأَيَّامِ»",
+                audioClipId = CLIP_MON_THU_HADITH_ID
+            )
+        }
+
+        // Ramadan itself is obligatory fasting
+        if (m == 9) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = null,
+                badgeLabelAr = "رمضان • فريضة",
+                hadithTitleAr = "شهر رمضان المبارك ($d رمضان)",
+                hadithTextAr = "قَالَ ﷺ: «مَنْ صَامَ رَمَضَانَ إِيمَانًا وَاحْتِسَابًا غُفِرَ لَهُ مَا تَقَدَّمَ مِنْ ذَنْبِهِ»",
+                audioClipId = CLIP_WHITE_DAYS_ID
+            )
+        }
+
+        if (includeSeasonal && m == 10 && d in 2..7) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = SunnahFastingKind.SHAWWAL_SIX,
+                badgeLabelAr = SunnahFastingKind.SHAWWAL_SIX.shortBadgeAr,
+                hadithTitleAr = "صيام ستٍّ من شوال ($d شوال)",
+                hadithTextAr = "قَالَ ﷺ: «مَنْ صَامَ رَمَضَانَ ثُمَّ أَتْبَعَهُ سِتًّا مِنْ شَوَّالٍ كَانَ كَصِيَامِ الدَّهْرِ»",
+                audioClipId = CLIP_WHITE_DAYS_ID
+            )
+        }
+
+        if (includeMonthSuggestions && m == 1) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = SunnahFastingKind.MUHARRAM_OPTIONAL,
+                badgeLabelAr = SunnahFastingKind.MUHARRAM_OPTIONAL.shortBadgeAr,
+                hadithTitleAr = "فضل الصيام في شهر المحرم",
+                hadithTextAr = "قَالَ ﷺ: «أَفْضَلُ الصِّيَامِ بَعْدَ رَمَضَانَ شَهْرُ اللهِ الْمُحَرَّمُ»",
+                audioClipId = CLIP_MON_THU_REMINDER_ID
+            )
+        }
+
+        if (includeMonthSuggestions && m == 8 && d <= 28) {
+            return FastingDayEvaluation(
+                isFastingDay = true,
+                isForbiddenDay = false,
+                kind = SunnahFastingKind.SHABAN_OPTIONAL,
+                badgeLabelAr = SunnahFastingKind.SHABAN_OPTIONAL.shortBadgeAr,
+                hadithTitleAr = "الإكثار من الصيام في شعبان",
+                hadithTextAr = "قَالَ ﷺ عن شعبان: «ذَلِكَ شَهْرٌ يَغْفُلُ النَّاسُ عَنْهُ بَيْنَ رَجَبٍ وَرَمَضَانَ، وَهُوَ شَهْرٌ تُرْفَعُ فِيهِ الْأَعْمَالُ إِلَى رَبِّ الْعَالَمِينَ»",
+                audioClipId = CLIP_MON_THU_HADITH_ID
+            )
+        }
+
+        return FastingDayEvaluation(
+            isFastingDay = false,
+            isForbiddenDay = false
+        )
+    }
+
+    /**
+     * يولّد قائمة أيام الشهر الهجري الكامل (29 أو 30 يوماً) لاستخدامها في بكرة التمرير الكاملة (Snap Fling Wheel).
+     */
+    fun getHijriMonthWheelDays(
+        todayEpochMillis: Long,
+        timeZone: TimeZone,
+        hijriAdjustmentDays: Int = 0,
+        includeMonThu: Boolean = true,
+        includeWhiteDays: Boolean = true,
+        includeSeasonal: Boolean = true
+    ): List<HijriWheelDayItem> {
+        val todayCal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = todayEpochMillis
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val todayHijri = resolveHijriDate(todayCal.timeInMillis, timeZone, hijriAdjustmentDays)
+        val result = mutableListOf<HijriWheelDayItem>()
+        for (offset in -30..30) {
+            val probe = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
+            val h = resolveHijriDate(probe.timeInMillis, timeZone, hijriAdjustmentDays)
+            if (h.year == todayHijri.year && h.month1Based == todayHijri.month1Based) {
+                val gDay = probe.get(Calendar.DAY_OF_MONTH)
+                val gMonth = GREGORIAN_MONTHS_AR[probe.get(Calendar.MONTH)]
+                val eval = evaluateHijriDay(
+                    hijri = h,
+                    includeMonThu = includeMonThu,
+                    includeWhiteDays = includeWhiteDays,
+                    includeSeasonal = includeSeasonal,
+                    includeMonthSuggestions = true
+                )
+                result.add(
+                    HijriWheelDayItem(
+                        epochMillis = probe.timeInMillis,
+                        hijri = h,
+                        gregorianShortAr = "$gDay $gMonth ${probe.get(Calendar.YEAR)}م",
+                        evaluation = eval,
+                        isToday = offset == 0,
+                        dayOffsetFromToday = offset
+                    )
+                )
+            }
+        }
+        return result.sortedBy { it.hijri.dayOfMonth }
+    }
+
+    /**
+     * يحوّل الأرقام اللاتينية إلى أرقام عربية هندية أو العكس لضبط عرض الساعة والتاريخ في الأدوات.
+     */
+    fun formatDigits(text: String, useArabicIndic: Boolean): String {
+        if (!useArabicIndic) return text
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            if (ch in '0'..'9') {
+                sb.append(('٠'.code + (ch - '0')).toChar())
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
     }
 
     /**

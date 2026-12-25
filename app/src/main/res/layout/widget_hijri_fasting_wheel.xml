@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:layoutDirection="ltr">
+
+    <ImageView
+        android:id="@+id/widget_canvas_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:adjustViewBounds="false"
+        android:scaleType="fitCenter"
+        android:contentDescription="أداة التاريخ الهجري والساعة وبكرة الصيام" />
+
+    <!-- Clean interactive hit zones: full left opens app, right wheel steps or opens month sheet -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:weightSum="100">
+
+        <View
+            android:id="@+id/widget_hit_open_app"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="52"
+            android:contentDescription="فتح تطبيق رفيق الصلاة والسنن" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="48"
+            android:orientation="vertical">
+
+            <View
+                android:id="@+id/widget_hit_wheel_up"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="33"
+                android:contentDescription="اليوم السابق" />
+
+            <View
+                android:id="@+id/widget_hit_open_month_wheel"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="34"
+                android:contentDescription="فتح بكرة الشهر الهجري الكاملة" />
+
+            <View
+                android:id="@+id/widget_hit_wheel_down"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="33"
+                android:contentDescription="اليوم التالي" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

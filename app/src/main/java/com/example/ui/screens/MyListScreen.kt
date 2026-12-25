@@ -27,12 +27,16 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,6 +76,49 @@ fun MyListScreen(
     onGoToLibrary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var pendingFardRemoval by remember { mutableStateOf<MyListItemUi?>(null) }
+
+    pendingFardRemoval?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingFardRemoval = null },
+            title = {
+                Text(
+                    text = "إزالة ${target.prayer.record.name} من قائمتي؟",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = "سيؤدي ذلك إلى إيقاف أذان هذه الفريضة اليومي مؤقتاً، مع بقاء وقتها ظاهراً في الشاشة الرئيسية وإمكانية إعادتها في أي وقت من مكتبة الصلوات.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingFardRemoval = null
+                        onRemoveFromMyList(target.prayer.record.id)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("mylist_confirm_remove_fard_button")
+                ) {
+                    Text("إزالة وإيقاف الأذان")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingFardRemoval = null },
+                    modifier = Modifier.testTag("mylist_cancel_remove_fard_button")
+                ) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -152,7 +199,13 @@ fun MyListScreen(
                         onToggleReminder = {
                             onToggleReminder(item.prayer.record.id, !item.prayer.isReminderEnabled)
                         },
-                        onRemove = { onRemoveFromMyList(item.prayer.record.id) }
+                        onRemove = {
+                            if (item.prayer.isFardDaily) {
+                                pendingFardRemoval = item
+                            } else {
+                                onRemoveFromMyList(item.prayer.record.id)
+                            }
+                        }
                     )
                 }
             }
@@ -327,7 +380,12 @@ private fun MyListPrayerCard(
                         )
                         if (item.prayer.canScheduleReminder) {
                             DropdownMenuItem(
-                                text = { Text(if (state.isReminderEnabled) "إيقاف التذكير" else "تشغيل التذكير") },
+                                text = {
+                                    Text(
+                                        if (state.isReminderEnabled) "إيقاف التذكير (تبقى في قائمتي)"
+                                        else "تشغيل التذكير"
+                                    )
+                                },
                                 onClick = {
                                     menuExpanded = false
                                     onToggleReminder()
@@ -335,7 +393,12 @@ private fun MyListPrayerCard(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("إزالة من قائمتي") },
+                            text = {
+                                Text(
+                                    text = "إزالة من قائمتي",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
                             onClick = {
                                 menuExpanded = false
                                 onRemove()

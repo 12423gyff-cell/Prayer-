@@ -59,10 +59,12 @@
 
         <receiver
             android:name=".scheduler.BootRescheduleReceiver"
+            android:directBootAware="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
@@ -96,6 +98,94 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Lightweight user-enabled background keeper for screen-unlock Salawat reminders and exact Islamic voice reminder scheduling." />
         </service>
+
+        <receiver
+            android:name=".scheduler.FastingReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.ACTION_NIGHT_BEFORE_FASTING" />
+                <action android:name="com.example.ACTION_INTEND_FAST_SUHOOR" />
+                <action android:name="com.example.ACTION_SNOOZE_ONE_HOUR" />
+                <action android:name="com.example.ACTION_SUHOOR_ALARM" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.HijriFastingWheelWidgetProvider"
+            android:exported="true"
+            android:label="الهجري والساعة وبكرة الصيام">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_WHEEL_STEP_UP" />
+                <action android:name="com.example.widget.ACTION_WHEEL_STEP_DOWN" />
+                <action android:name="com.example.widget.ACTION_WHEEL_RESET_TODAY" />
+                <action android:name="com.example.widget.ACTION_WIDGET_TICK" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_hijri_wheel" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.PrayerTimesWidgetProvider"
+            android:exported="true"
+            android:label="مواقيت الفروض الخمسة">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_prayer_times" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QiblaWidgetProvider"
+            android:exported="true"
+            android:label="اتجاه وزاوية القبلة">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_qibla" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DhikrAudioWidgetProvider"
+            android:exported="true"
+            android:label="الذكر اليومي والصلاة على النبي">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_PLAY_DHIKR" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_dhikr_audio" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.HijriMilestoneWidgetProvider"
+            android:exported="true"
+            android:label="عداد أقرب موسم هجري">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_hijri_milestone" />
+        </receiver>
     </application>
 
 </manifest>
